@@ -1,0 +1,44 @@
+groups:
+  - name: stridex-slo-alerts
+    rules:
+      # Alert 1: Availability KPI (target 99.5%, detection < 5 min)
+      - alert: StrideXBackendDown
+        expr: up{job=~"stridex-backend-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "StrideX backend is down ({{ $labels.env }})"
+          description: "Prometheus cannot scrape {{ $labels.instance }} for more than 1 minute."
+
+      # Alert 2: Latency KPI (target < 300 ms)
+      - alert: StrideXHighLatency
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, env)) > 0.3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "StrideX p95 response time exceeds 300ms"
+          description: "95th percentile latency is {{ $value | humanizeDuration }} (SLO target: < 300ms)."
+
+      # Alert 3: Error rate threshold
+      - alert: StrideXHighErrorRate
+        expr: |
+          (sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "StrideX 5xx error rate above 5%"
+          description: "Current 5xx error rate is {{ $value | humanizePercentage }}."
+
+      # Alert 4: Resource saturation
+      - alert: StrideXHighCPUUsage
+        expr: avg(rate(process_cpu_seconds_total{job=~"stridex-backend-.*"}[5m])) by (env) > 0.8
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on StrideX backend ({{ $labels.env }})"
+          description: "Backend CPU utilization exceeded 80% for 3 minutes."
