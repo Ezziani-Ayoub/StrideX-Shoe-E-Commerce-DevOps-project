@@ -1,0 +1,85 @@
+# IaC-03: Idempotent host configuration and Kubernetes (K3s) installation
+- name: Configure StrideX Kubernetes Host
+  hosts: k8s_nodes
+  become: true
+  vars:
+    k3s_version: "v1.31.4+k3s1"
+
+  tasks:
+    - name: Update apt package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install required system packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - gnupg
+          - ufw
+          - fail2ban
+          - jq
+        state: present
+
+    - name: Configure UFW default policies
+      community.general.ufw:
+        direction: "{{ item.direction }}"
+        policy: "{{ item.policy }}"
+      loop:
+        - { direction: incoming, policy: deny }
+        - { direction: outgoing, policy: allow }
+
+    - name: Allow SSH, HTTP, HTTPS, and K8s API through UFW
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"
+        - "80"
+        - "443"
+        - "6443"
+
+    - name: Enable UFW firewall
+      community.general.ufw:
+        state: enabled
+
+    - name: Ensure fail2ban service is enabled and running
+      ansible.builtin.service:
+        name: fail2ban
+        state: started
+        enabled: true
+
+    - name: Install K3s Kubernetes cluster (idempotent)
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" sh -s - \
+          --write-kubeconfig-mode 644 \
+          --disable traefik
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Wait for Kubernetes node to be Ready
+      ansible.builtin.command: k3s kubectl wait --for=condition=Ready node --all --timeout=120s
+      changed_when: false
+
+    - name: Install NGINX Ingress Controller
+      ansible.builtin.command: >
+        k3s kubectl apply -f
+        https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.11.3/deploy/static/provider/cloud/deploy.yaml
+      register: ingress_apply
+      changed_when: "'configured' in ingress_apply.stdout or 'created' in ingress_apply.stdout"
+
+    - name: Fetch kubeconfig locally
+      ansible.builtin.fetch:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: ./kubeconfig.yaml
+        flat: true
+
+    - name: Replace localhost with server public IP in fetched kubeconfig
+      delegate_to: localhost
+      become: false
+      ansible.builtin.replace:
+        path: ./kubeconfig.yaml
+        regexp: '127\.0\.0\.1'
+        replace: "{{ ansible_host }}"
