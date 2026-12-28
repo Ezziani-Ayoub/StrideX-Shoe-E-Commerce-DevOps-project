@@ -1,48 +1,48 @@
 variable "name_prefix" { type = string }
-variable "subnet_id" { type = string }
-variable "security_group_id" { type = string }
-variable "instance_type" { type = string }
+variable "location" { type = string }
+variable "resource_group_name" { type = string }
+variable "nic_id" { type = string }
+variable "vm_size" { type = string }
+variable "admin_username" { type = string }
 variable "ssh_public_key_path" { type = string }
-variable "availability_zone" { type = string }
-variable "data_volume_id" { type = string }
+variable "data_disk_id" { type = string }
+variable "tags" { type = map(string) }
 
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["099720109477"] # Canonical
+resource "azurerm_linux_virtual_machine" "k8s_node" {
+  name                = "vm-${var.name_prefix}-k8s"
+  resource_group_name = var.resource_group_name
+  location            = var.location
+  size                = var.vm_size
+  admin_username      = var.admin_username
+  network_interface_ids = [
+    var.nic_id,
+  ]
+  tags = var.tags
 
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+  admin_ssh_key {
+    username   = var.admin_username
+    public_key = file(pathexpand(var.ssh_public_key_path))
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+    disk_size_gb         = 30
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server"
+    version   = "latest"
   }
 }
 
-resource "aws_key_pair" "deployer" {
-  key_name   = "${var.name_prefix}-key"
-  public_key = file(var.ssh_public_key_path)
+resource "azurerm_virtual_machine_data_disk_attachment" "data" {
+  managed_disk_id    = var.data_disk_id
+  virtual_machine_id = azurerm_linux_virtual_machine.k8s_node.id
+  lun                = 0
+  caching            = "ReadWrite"
 }
 
-resource "aws_instance" "k8s_node" {
-  ami                         = data.aws_ami.ubuntu.id
-  instance_type               = var.instance_type
-  subnet_id                   = var.subnet_id
-  vpc_security_group_ids      = [var.security_group_id]
-  key_name                    = aws_key_pair.deployer.key_name
-  associate_public_ip_address = true
-
-  root_block_device {
-    volume_size = 30
-    volume_type = "gp3"
-    encrypted   = true
-  }
-
-  tags = { Name = "${var.name_prefix}-k8s-node" }
-}
-
-resource "aws_volume_attachment" "data" {
-  device_name = "/dev/sdf"
-  volume_id   = var.data_volume_id
-  instance_id = aws_instance.k8s_node.id
-}
-
-output "instance_id" { value = aws_instance.k8s_node.id }
-output "public_ip" { value = aws_instance.k8s_node.public_ip }
+output "vm_id" { value = azurerm_linux_virtual_machine.k8s_node.id }

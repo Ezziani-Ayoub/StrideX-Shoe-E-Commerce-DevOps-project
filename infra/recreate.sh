@@ -5,9 +5,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-echo "=== [1/4] Provisioning infrastructure with Terraform ==="
+echo "=== [1/4] Provisioning Azure infrastructure with Terraform ==="
 cd "${SCRIPT_DIR}/terraform"
-terraform init
+terraform init -backend-config=backend.hcl
 terraform apply -auto-approve
 
 echo "=== [2/4] Configuring server & Kubernetes (K3s) with Ansible ==="

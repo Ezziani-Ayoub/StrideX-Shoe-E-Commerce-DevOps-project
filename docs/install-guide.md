@@ -34,18 +34,19 @@ pytest --cov=app --cov-report=term-missing --cov-fail-under=80
    - Secrets `SONAR_HOST_URL` & `SONAR_TOKEN` + variable `SONAR_ENABLED=true` (when SonarQube server is ready).
 5. `GITHUB_TOKEN` is provided automatically by GitHub Actions to push versioned images to **GHCR**.
 
-## 3. Infrastructure as Code (One-Command Recreate)
+## 3. Infrastructure as Code (One-Command Recreate on Azure)
 
 ### Prerequisites
-- AWS CLI configured with free-tier account credentials.
-- Remote state S3 bucket (`stridex-terraform-state`) and DynamoDB lock table (`stridex-terraform-locks`) created once beforehand.
+- Azure for Students account logged in via `az login`.
+- Remote state Storage Account & container (`tfstate`) created once beforehand (Azure Blob leases automatically lock Terraform state — `IaC-05`).
 - SSH key pair at `~/.ssh/id_rsa` and `~/.ssh/id_rsa.pub`.
-- `terraform`, `ansible`, and `kubectl` installed.
+- `az`, `terraform`, `ansible`, and `kubectl` installed in WSL Ubuntu.
 
 ### Create or Recreate Everything in One Command
 ```bash
 cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars
-# Edit allowed_ssh_cidr with your IP
+cp infra/terraform/backend.hcl.example infra/terraform/backend.hcl
+# Edit allowed_ssh_cidr in terraform.tfvars and storage_account_name in backend.hcl
 ./infra/recreate.sh
 ```
 
