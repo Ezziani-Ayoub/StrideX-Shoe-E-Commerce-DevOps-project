@@ -55,6 +55,7 @@
       ansible.builtin.shell: |
         curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" sh -s - \
           --write-kubeconfig-mode 644 \
+          --tls-san "{{ ansible_host }}" \
           --disable traefik
       args:
         creates: /usr/local/bin/k3s
