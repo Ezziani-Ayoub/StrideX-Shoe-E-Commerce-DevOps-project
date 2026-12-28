@@ -1,0 +1,37 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/rules/alert-rules.yml
+
+scrape_configs:
+  - job_name: "stridex-backend-prod"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend.stridex-prod.svc.cluster.local:8000"]
+        labels:
+          env: prod
+
+  - job_name: "stridex-backend-staging"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend.stridex-staging.svc.cluster.local:8000"]
+        labels:
+          env: staging
+
+  - job_name: "stridex-backend-dev"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend.stridex-dev.svc.cluster.local:8000"]
+        labels:
+          env: dev
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

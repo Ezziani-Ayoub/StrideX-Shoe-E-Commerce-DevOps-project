@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: stridex-app-sa
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: stridex-readonly-role
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: stridex-app-rolebinding
+subjects:
+  - kind: ServiceAccount
+    name: stridex-app-sa
+roleRef:
+  kind: Role
+  name: stridex-readonly-role
+  apiGroup: rbac.authorization.k8s.io

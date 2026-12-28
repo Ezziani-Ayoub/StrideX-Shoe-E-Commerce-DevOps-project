@@ -1,0 +1,251 @@
+name: StrideX CI/CD Pipeline
+
+# CI-01: Automatic trigger on every push or pull request
+on:
+  push:
+    branches: ["main", "develop", "feature/**"]
+  pull_request:
+    branches: ["main", "develop"]
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write
+
+env:
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stridex-shoe-e-commerce-devops-project/backend
+  FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stridex-shoe-e-commerce-devops-project/frontend
+
+jobs:
+  # Security (Code): Secret detection in commits
+  secret-detection:
+    name: Secret Detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run Gitleaks
+        run: |
+          GITLEAKS_VERSION=8.24.2
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
+          ./gitleaks detect --source . --config .gitleaks.toml --verbose --no-banner --redact
+
+  # Security (Code): Static Analysis (SAST) & Lint
+  sast-and-quality:
+    name: SAST (Bandit) & Code Quality (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Bandit & Ruff
+        run: pip install --no-cache-dir bandit==1.8.3 ruff==0.9.10
+      - name: Run Bandit SAST (fails on medium/high)
+        run: bandit -r backend/app -ll -ii -f txt
+      - name: Run Ruff lint
+        run: ruff check backend/app backend/tests
+
+  # CI-02: Build & unit tests with coverage report
+  backend-test:
+    name: Backend Tests & Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: Run pytest with coverage gate (>= 80%)
+        working-directory: backend
+        run: pytest --cov=app --cov-report=xml:coverage.xml --cov-report=term-missing --cov-fail-under=80 --junitxml=junit.xml
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: |
+            backend/coverage.xml
+            backend/junit.xml
+
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install & build
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+  # Validate IaC & Kubernetes manifests
+  iac-and-k8s-validate:
+    name: Validate Terraform & Kubernetes Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra/terraform
+      - name: Validate Terraform modules (no backend)
+        working-directory: infra/terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+      - name: Validate Kubernetes Kustomize overlays
+        run: |
+          kubectl kustomize k8s/overlays/dev > /dev/null
+          kubectl kustomize k8s/overlays/staging > /dev/null
+          kubectl kustomize k8s/overlays/prod > /dev/null
+      - name: Validate Ansible playbook syntax
+        run: |
+          pip install --no-cache-dir ansible==11.3.0
+          ansible-playbook --syntax-check -i "localhost," infra/ansible/playbook.yml
+
+  # CI-03: SonarQube code quality analysis (runs when SONAR_HOST_URL & SONAR_TOKEN secrets are configured)
+  sonarqube:
+    name: SonarQube Quality Gate
+    needs: [backend-test]
+    runs-on: ubuntu-latest
+    if: ${{ vars.SONAR_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend
+      - uses: sonarsource/sonarqube-scan-action@v4
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  # Security (Build): Dependency vulnerability scan (fails on CRITICAL)
+  trivy-deps:
+    name: Trivy Dependency Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+      - name: Scan Python & Node dependencies (fails on CRITICAL)
+        run: trivy fs --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 .
+
+  # CI-04: Build, scan (Trivy), and push versioned Docker images to GHCR
+  build-and-scan-images:
+    name: Docker Build, Trivy Scan & Push (GHCR)
+    needs: [secret-detection, sast-and-quality, backend-test, frontend-build, trivy-deps, iac-and-k8s-validate]
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compute versioned tag & lowercase image names
+        id: meta
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "backend=ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend" >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker images
+        run: |
+          docker build -t "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}" ./backend
+          docker build -t "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}" ./frontend
+
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+
+      - name: Trivy scan backend image (fails on CRITICAL)
+        run: trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}"
+
+      - name: Trivy scan frontend image (fails on CRITICAL)
+        run: trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}"
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push versioned images to GHCR
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        run: |
+          docker push "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}"
+          docker push "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            docker tag "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}" "${{ steps.meta.outputs.backend }}:latest"
+            docker tag "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}" "${{ steps.meta.outputs.frontend }}:latest"
+            docker push "${{ steps.meta.outputs.backend }}:latest"
+            docker push "${{ steps.meta.outputs.frontend }}:latest"
+          fi
+
+  # CD-01: Automatic deployment to staging (recette) on develop
+  deploy-staging:
+    name: Deploy to Staging (Recette)
+    needs: [build-and-scan-images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.stridex.example.com
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+      - name: Deploy versioned images to stridex-staging
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TAG="${{ needs.build-and-scan-images.outputs.image_tag }}"
+          kubectl apply -k k8s/overlays/staging
+          kubectl -n stridex-staging set image deployment/backend backend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend:${TAG}"
+          kubectl -n stridex-staging set image deployment/frontend frontend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend:${TAG}"
+          kubectl -n stridex-staging rollout status deployment/backend --timeout=180s
+          kubectl -n stridex-staging rollout status deployment/frontend --timeout=180s
+
+  # CD-01: Manual approval gate for production on main
+  deploy-prod:
+    name: Deploy to Production
+    needs: [build-and-scan-images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://stridex.example.com
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+      - name: Deploy versioned images to stridex-prod
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TAG="${{ needs.build-and-scan-images.outputs.image_tag }}"
+          kubectl apply -k k8s/overlays/prod
+          kubectl -n stridex-prod set image deployment/backend backend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend:${TAG}"
+          kubectl -n stridex-prod set image deployment/frontend frontend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend:${TAG}"
+          kubectl -n stridex-prod rollout status deployment/backend --timeout=180s
+          kubectl -n stridex-prod rollout status deployment/frontend --timeout=180s

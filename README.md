@@ -7,7 +7,7 @@ EMSI DevOps Project (*CI/CD, IaC, Cloud & Monitoring*) — built strictly accord
 | Domain | Tool |
 | :--- | :--- |
 | **Application** | Python (**FastAPI**) + **PostgreSQL** + **React (Vite + Tailwind CSS)** |
-| **Source Control & CI/CD** | **GitLab** + **GitLab CI** (`.gitlab-ci.yml`) + **GitLab Container Registry** |
+| **Source Control & CI/CD** | **GitHub** + **GitHub Actions** (`.github/workflows/`) + **GHCR** |
 | **Quality & Security** | **SonarQube**, **Gitleaks** (secret detection), **Trivy** (dependency & image scan) |
 | **Containers** | **Docker** (multi-stage, non-root, no baked-in secrets) |
 | **IaC** | **Terraform** (provisioning, remote locked state) + **Ansible** (idempotent host config) |
@@ -28,16 +28,17 @@ shoe-store-devops/
 │   └── overlays/       # Isolated dev, staging (recette), and prod environments
 ├── monitoring/         # Prometheus, Alertmanager, Grafana dashboards, Loki config
 ├── docs/               # Architecture diagram, install guide, final report
+├── .github/workflows/  # CI/CD pipeline (ci-cd.yml) & rollback workflow (rollback.yml)
 ├── docker-compose.yml  # Local development stack
 ├── sonar-project.properties
-└── .gitlab-ci.yml      # Full CI/CD pipeline (CI-01..04, CD-01..02, DevSecOps)
+└── .gitleaks.toml      # Secret detection config
 ```
 
 ## Branching Strategy
 
-- `main`: Protected production branch (changes via Merge Request only; manual approval required for prod deploy).
+- `main`: Protected production branch (changes via Pull Request only; manual approval required for prod deploy).
 - `develop`: Integration branch (auto-deploys to `staging` / *recette* after passing CI & security scans).
-- `feature/*`: Individual feature branches merged into `develop` via Merge Request.
+- `feature/*`: Individual feature branches merged into `develop` via Pull Request.
 
 ## Specification Traceability
 

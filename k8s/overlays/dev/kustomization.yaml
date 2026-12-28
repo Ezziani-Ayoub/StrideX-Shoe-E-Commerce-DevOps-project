@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: stridex-dev
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+replicas:
+  - name: backend
+    count: 1
+  - name: frontend
+    count: 1
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: stridex-config
+    patch: |-
+      - op: replace
+        path: /data/APP_ENV
+        value: dev
+      - op: replace
+        path: /data/LOG_LEVEL
+        value: DEBUG
+      - op: replace
+        path: /data/CORS_ORIGINS
+        value: https://dev.stridex.example.com
+  - target:
+      kind: Ingress
+      name: stridex-ingress
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: dev.stridex.example.com
+      - op: replace
+        path: /spec/rules/0/host
+        value: dev.stridex.example.com

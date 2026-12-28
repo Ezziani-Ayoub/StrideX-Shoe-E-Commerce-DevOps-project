@@ -1,0 +1,26 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: "email-or-slack"
+  group_by: ["alertname", "env", "severity"]
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: "email-or-slack"
+    # Replace placeholders via Kubernetes Secret / envsubst before deploying
+    slack_configs:
+      - api_url: "${SLACK_WEBHOOK_URL}"
+        channel: "#stridex-alerts"
+        send_resolved: true
+        title: "[{{ .Status | toUpper }}] {{ .CommonAnnotations.summary }}"
+        text: "{{ .CommonAnnotations.description }}"
+    email_configs:
+      - to: "${ALERT_EMAIL_TO}"
+        from: "${ALERT_EMAIL_FROM}"
+        smarthost: "smtp.gmail.com:587"
+        auth_username: "${SMTP_USERNAME}"
+        auth_password: "${SMTP_PASSWORD}"
+        send_resolved: true
