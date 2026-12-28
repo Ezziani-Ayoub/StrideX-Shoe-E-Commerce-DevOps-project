@@ -113,8 +113,7 @@ jobs:
           kubectl kustomize k8s/overlays/prod > /dev/null
       - name: Validate Ansible playbook syntax
         run: |
-          pip install --no-cache-dir ansible-core==2.18.3
-          ansible-galaxy collection install community.general
+          pip install --no-cache-dir ansible==11.3.0
           ansible-playbook --syntax-check -i "localhost," infra/ansible/playbook.yml
 
   # CI-03: SonarQube code quality analysis (runs when SONAR_HOST_URL & SONAR_TOKEN secrets are configured)
