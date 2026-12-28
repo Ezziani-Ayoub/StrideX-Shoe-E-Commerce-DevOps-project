@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy import or_, text
+from sqlalchemy import inspect, or_, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
@@ -20,9 +20,28 @@ configure_logging(settings.log_level)
 logger = logging.getLogger("stridex.api")
 
 
+def _ensure_schema_columns() -> None:
+    """Apply lightweight idempotent column additions for existing databases."""
+    inspector = inspect(engine)
+    product_cols = {col["name"] for col in inspector.get_columns("products")}
+    order_cols = {col["name"] for col in inspector.get_columns("orders")}
+    with engine.begin() as conn:
+        if "gender" not in product_cols:
+            conn.execute(
+                text("ALTER TABLE products ADD COLUMN gender VARCHAR(20) NOT NULL DEFAULT 'unisex'")
+            )
+        if "customer_phone" not in order_cols:
+            conn.execute(
+                text(
+                    "ALTER TABLE orders ADD COLUMN customer_phone VARCHAR(40) NOT NULL DEFAULT ''"
+                )
+            )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_columns()
     db = SessionLocal()
     try:
         seed_database(db)
@@ -113,6 +132,7 @@ def list_categories(db: Session = Depends(get_db)):
 @app.get("/api/products", response_model=list[ProductOut], tags=["catalog"])
 def list_products(
     category: str | None = Query(default=None),
+    gender: str | None = Query(default=None),
     search: str | None = Query(default=None),
     sort: str = Query(default="featured"),
     db: Session = Depends(get_db),
@@ -121,6 +141,9 @@ def list_products(
 
     if category and category != "all":
         query = query.filter(Category.slug == category)
+
+    if gender and gender in ("men", "women"):
+        query = query.filter(or_(Product.gender == gender, Product.gender == "unisex"))
 
     if search:
         pattern = f"%{search.strip()}%"
@@ -167,12 +190,12 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
         if product is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Product {item.product_id} not found",
+                detail=f"Produit {item.product_id} introuvable",
             )
         if product.stock < item.quantity:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Insufficient stock for {product.name}",
+                detail=f"Stock insuffisant pour {product.name}",
             )
         product.stock -= item.quantity
         total += product.price * item.quantity
@@ -188,9 +211,10 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
     order = Order(
         customer_name=payload.customer_name,
         customer_email=str(payload.customer_email),
+        customer_phone=payload.customer_phone.strip(),
         shipping_address=payload.shipping_address,
         total_amount=round(total, 2),
-        status="confirmed",
+        status="pending_call",
         items=order_items,
     )
     db.add(order)

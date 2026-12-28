@@ -44,7 +44,7 @@ shoe-store-devops/
 ## Conformité au cahier des charges
 
 - **CI-01** : Déclenchement automatique à chaque push ou Pull Request.
-- **CI-02** : Compilation et tests unitaires avec rapport de couverture (`pytest --cov`, seuil `>= 80%` — **98,34 %** atteints).
+- **CI-02** : Compilation et tests unitaires avec rapport de couverture (`pytest --cov`, seuil `>= 80%` — **94,81 %** atteints).
 - **CI-03** : Analyse qualité du code (**Ruff**, **Bandit** et configuration **SonarQube** prête).
 - **CI-04** : Construction et publication des images Docker versionnées vers **GHCR**.
 - **CD-01** : Déploiement automatique en `staging` (*recette*), validation manuelle obligatoire pour `production`.
