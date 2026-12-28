@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Minus,
+  Phone,
   Plus,
   Search,
   ShoppingBag,
@@ -10,12 +11,25 @@ import {
   X,
 } from 'lucide-react';
 import { fetchCategories, fetchProducts, submitOrder } from './api';
-import type { CartItem, Category, OrderResponse, Product } from './types';
+import type { CartItem, Category, GenderFilter, OrderResponse, Product } from './types';
+
+function genderLabel(gender: string): string {
+  if (gender === 'men') return 'Homme';
+  if (gender === 'women') return 'Femme';
+  return 'Unisexe';
+}
+
+function genderBadgeClass(gender: string): string {
+  if (gender === 'women') return 'bg-rose-50 text-rose-700';
+  if (gender === 'men') return 'bg-sky-50 text-sky-700';
+  return 'bg-gray-100 text-gray-700';
+}
 
 export default function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedGender, setSelectedGender] = useState<GenderFilter>('all');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('featured');
   const [loading, setLoading] = useState(true);
@@ -29,6 +43,7 @@ export default function App() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [orderConfirmation, setOrderConfirmation] = useState<OrderResponse | null>(null);
@@ -36,20 +51,25 @@ export default function App() {
   useEffect(() => {
     fetchCategories()
       .then(setCategories)
-      .catch(() => setError('Could not load categories.'));
+      .catch(() => setError('Impossible de charger les catégories.'));
   }, []);
 
   useEffect(() => {
     setLoading(true);
     setError(null);
     const timer = setTimeout(() => {
-      fetchProducts({ category: selectedCategory, search, sort })
+      fetchProducts({
+        category: selectedCategory,
+        gender: selectedGender,
+        search,
+        sort,
+      })
         .then(setProducts)
-        .catch(() => setError('Could not load products.'))
+        .catch(() => setError('Impossible de charger les produits.'))
         .finally(() => setLoading(false));
     }, 150);
     return () => clearTimeout(timer);
-  }, [selectedCategory, search, sort]);
+  }, [selectedCategory, selectedGender, search, sort]);
 
   const cartCount = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
@@ -113,6 +133,7 @@ export default function App() {
       const result = await submitOrder({
         customer_name: customerName,
         customer_email: customerEmail,
+        customer_phone: customerPhone,
         shipping_address: shippingAddress,
         items: cart.map((item) => ({
           product_id: item.product.id,
@@ -125,10 +146,16 @@ export default function App() {
       setCheckoutOpen(false);
       setCustomerName('');
       setCustomerEmail('');
+      setCustomerPhone('');
       setShippingAddress('');
-      fetchProducts({ category: selectedCategory, search, sort }).then(setProducts);
+      fetchProducts({
+        category: selectedCategory,
+        gender: selectedGender,
+        search,
+        sort,
+      }).then(setProducts);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Checkout failed');
+      setError(err instanceof Error ? err.message : 'Échec de la commande.');
     } finally {
       setSubmitting(false);
     }
@@ -136,20 +163,47 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F8FA] text-[#111827]">
-      {/* Navbar */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-gray-200">
+      {/* Barre de navigation */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedCategory('all');
-              setSearch('');
-            }}
-            className="flex items-center gap-2 font-black tracking-tight text-xl text-[#0F172A] cursor-pointer"
-          >
-            <span className="inline-block w-3 h-3 rounded-full bg-[#DC2626]" />
-            StrideX
-          </button>
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('all');
+                setSelectedGender('all');
+                setSearch('');
+              }}
+              className="flex items-center gap-2 font-black tracking-tight text-xl text-[#0F172A] cursor-pointer"
+            >
+              <span className="inline-block w-3 h-3 rounded-full bg-[#DC2626]" />
+              StrideX
+            </button>
+
+            <nav className="hidden md:flex items-center gap-1">
+              {([
+                { key: 'all', label: 'Tous' },
+                { key: 'men', label: 'Homme' },
+                { key: 'women', label: 'Femme' },
+              ] as { key: GenderFilter; label: string }[]).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedGender(tab.key);
+                    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+                    selectedGender === tab.key
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-gray-600 hover:bg-gray-100'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+          </div>
 
           <div className="flex-1 max-w-md relative hidden sm:block">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -157,7 +211,7 @@ export default function App() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search sneakers, boots, brands..."
+              placeholder="Rechercher sneakers, bottes, escarpins..."
               className="w-full pl-9 pr-4 py-2 text-sm bg-gray-100 rounded-full focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
             />
           </div>
@@ -168,7 +222,7 @@ export default function App() {
             className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] transition cursor-pointer"
           >
             <ShoppingBag className="w-4 h-4" />
-            <span>Cart</span>
+            <span>Panier</span>
             {cartCount > 0 && (
               <span className="ml-0.5 inline-flex items-center justify-center min-w-5 h-5 px-1.5 text-xs font-bold rounded-full bg-[#DC2626] text-white">
                 {cartCount}
@@ -179,33 +233,42 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        {/* Hero */}
+        {/* Section Héro */}
         <section className="bg-[#0F172A] text-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid lg:grid-cols-2 gap-8 items-center">
             <div>
               <span className="inline-block text-xs font-semibold uppercase tracking-widest text-[#F87171] mb-3">
-                New Season Collection
+                Nouvelle Collection Homme &amp; Femme
               </span>
               <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                Step Into Every Terrain.
+                Avancez Avec Style Sur Chaque Terrain.
               </h1>
               <p className="mt-4 text-gray-300 max-w-lg text-base sm:text-lg">
-                Curated sneakers, runners, Chelsea boots, Oxfords, basketball
-                high-tops, and everyday slides — built for comfort and motion.
+                18 modèles uniques sélectionnés pour homme et femme : sneakers,
+                running, bottes, classiques, basketball et sandales.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <a
-                  href="#catalog"
-                  className="px-6 py-3 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold text-sm transition"
-                >
-                  Shop All Shoes
-                </a>
                 <button
                   type="button"
-                  onClick={() => setSelectedCategory('running')}
-                  className="px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-sm transition cursor-pointer"
+                  onClick={() => {
+                    setSelectedGender('men');
+                    setSelectedCategory('all');
+                    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-6 py-3 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold text-sm transition cursor-pointer"
                 >
-                  Explore Running
+                  Collection Homme
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedGender('women');
+                    setSelectedCategory('all');
+                    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-6 py-3 rounded-full bg-white text-[#0F172A] hover:bg-gray-100 font-semibold text-sm transition cursor-pointer"
+                >
+                  Collection Femme
                 </button>
               </div>
             </div>
@@ -213,7 +276,7 @@ export default function App() {
               <div className="bg-[#F5F5F7] rounded-3xl p-6 shadow-2xl max-w-md w-full">
                 <img
                   src="/images/sneakers.jpg"
-                  alt="Featured StrideX sneaker"
+                  alt="Sneaker StrideX vedette"
                   className="w-full h-64 object-contain"
                 />
               </div>
@@ -221,17 +284,17 @@ export default function App() {
           </div>
         </section>
 
-        {/* Categories */}
+        {/* Catégories */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
           <div className="flex items-center justify-between mb-5">
-            <h2 className="text-xl font-bold text-[#0F172A]">Shop by Category</h2>
+            <h2 className="text-xl font-bold text-[#0F172A]">Acheter par catégorie</h2>
             {selectedCategory !== 'all' && (
               <button
                 type="button"
                 onClick={() => setSelectedCategory('all')}
                 className="text-sm font-medium text-[#DC2626] hover:underline cursor-pointer"
               >
-                Clear filter
+                Effacer le filtre
               </button>
             )}
           </div>
@@ -242,9 +305,7 @@ export default function App() {
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() =>
-                    setSelectedCategory(active ? 'all' : cat.slug)
-                  }
+                  onClick={() => setSelectedCategory(active ? 'all' : cat.slug)}
                   className={`group rounded-2xl bg-white p-3 text-left border transition cursor-pointer ${
                     active
                       ? 'border-[#DC2626] ring-2 ring-[#DC2626]/20'
@@ -255,7 +316,7 @@ export default function App() {
                     <img
                       src={cat.image_url}
                       alt={cat.name}
-                      className="w-full h-full object-contain p-2 group-hover:scale-105 transition"
+                      className="w-full h-full object-contain p-2 mix-blend-multiply group-hover:scale-105 transition"
                     />
                   </div>
                   <p className="mt-2.5 text-sm font-semibold text-[#0F172A] text-center">
@@ -267,44 +328,70 @@ export default function App() {
           </div>
         </section>
 
-        {/* Catalog */}
+        {/* Catalogue */}
         <section
           id="catalog"
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
             <div>
               <h2 className="text-2xl font-bold text-[#0F172A]">
                 {selectedCategory === 'all'
-                  ? 'All Footwear'
+                  ? 'Toutes les chaussures'
                   : categories.find((c) => c.slug === selectedCategory)?.name ??
-                    'Footwear'}
+                    'Chaussures'}
+                {selectedGender === 'men' && ' — Homme'}
+                {selectedGender === 'women' && ' — Femme'}
               </h2>
               <p className="text-sm text-gray-500">
-                {products.length} {products.length === 1 ? 'style' : 'styles'} available
+                {products.length}{' '}
+                {products.length <= 1 ? 'modèle disponible' : 'modèles disponibles'}
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="relative sm:hidden flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Sélecteur Homme / Femme / Tous */}
+              <div className="inline-flex bg-white border border-gray-200 rounded-full p-1">
+                {([
+                  { key: 'all', label: 'Tous' },
+                  { key: 'men', label: 'Homme' },
+                  { key: 'women', label: 'Femme' },
+                ] as { key: GenderFilter; label: string }[]).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setSelectedGender(opt.key)}
+                    className={`px-4 py-1.5 text-sm font-semibold rounded-full transition cursor-pointer ${
+                      selectedGender === opt.key
+                        ? 'bg-[#DC2626] text-white'
+                        : 'text-gray-600 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:hidden flex-1 min-w-[180px]">
                 <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search..."
+                  placeholder="Rechercher..."
                   className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-200 rounded-full"
                 />
               </div>
+
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
                 className="px-4 py-2 text-sm bg-white border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
               >
-                <option value="featured">Sort: Featured</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="rating">Top Rated</option>
+                <option value="featured">Trier : Vedettes</option>
+                <option value="price_asc">Prix : Croissant</option>
+                <option value="price_desc">Prix : Décroissant</option>
+                <option value="rating">Mieux notés</option>
               </select>
             </div>
           </div>
@@ -326,7 +413,9 @@ export default function App() {
             </div>
           ) : products.length === 0 ? (
             <div className="text-center py-16 bg-white rounded-2xl border border-gray-200">
-              <p className="text-gray-500">No shoes match your search.</p>
+              <p className="text-gray-500">
+                Aucune chaussure ne correspond à vos filtres.
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -340,10 +429,15 @@ export default function App() {
                     <img
                       src={product.image_url}
                       alt={product.name}
-                      className="w-full h-full object-contain p-4 group-hover:scale-105 transition duration-300"
+                      className="w-full h-full object-contain p-4 mix-blend-multiply group-hover:scale-105 transition duration-300"
                     />
-                    <span className="absolute top-3 left-3 text-xs font-medium px-2.5 py-1 rounded-full bg-white/90 text-[#0F172A]">
+                    <span className="absolute top-3 left-3 text-xs font-medium px-2.5 py-1 rounded-full bg-white/95 text-[#0F172A] shadow-sm">
                       {product.category.name}
+                    </span>
+                    <span
+                      className={`absolute top-3 right-3 text-xs font-semibold px-2.5 py-1 rounded-full ${genderBadgeClass(product.gender)}`}
+                    >
+                      {genderLabel(product.gender)}
                     </span>
                   </div>
                   <div className="p-4 flex-1 flex flex-col">
@@ -360,10 +454,10 @@ export default function App() {
                     <p className="text-xs text-gray-500 mt-1">{product.color}</p>
                     <div className="mt-auto pt-4 flex items-center justify-between">
                       <span className="text-lg font-bold text-[#0F172A]">
-                        ${product.price.toFixed(2)}
+                        {product.price.toFixed(2)} €
                       </span>
                       <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-                        {product.stock > 0 ? `${product.stock} in stock` : 'Sold out'}
+                        {product.stock > 0 ? `${product.stock} en stock` : 'Rupture'}
                       </span>
                     </div>
                   </div>
@@ -374,15 +468,15 @@ export default function App() {
         </section>
       </main>
 
-      {/* Footer */}
+      {/* Pied de page */}
       <footer className="bg-[#0F172A] text-gray-400 text-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="text-white font-semibold">StrideX Footwear</p>
-          <p>EMSI DevOps Project · CI/CD · IaC · Kubernetes · Monitoring</p>
+          <p className="text-white font-semibold">StrideX Chaussures</p>
+          <p>Projet DevOps EMSI · CI/CD · IaC · Kubernetes · Monitoring</p>
         </div>
       </footer>
 
-      {/* Product Modal */}
+      {/* Fenêtre Produit */}
       {activeProduct && (
         <div className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl grid md:grid-cols-2">
@@ -390,14 +484,14 @@ export default function App() {
               <img
                 src={activeProduct.image_url}
                 alt={activeProduct.name}
-                className="w-full h-64 object-contain"
+                className="w-full h-64 object-contain mix-blend-multiply"
               />
             </div>
             <div className="p-6 flex flex-col">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#DC2626]">
-                    {activeProduct.category.name} · {activeProduct.brand}
+                    {activeProduct.category.name} · {genderLabel(activeProduct.gender)} · {activeProduct.brand}
                   </p>
                   <h3 className="text-2xl font-bold text-[#0F172A] mt-1">
                     {activeProduct.name}
@@ -412,7 +506,7 @@ export default function App() {
                 </button>
               </div>
               <p className="text-2xl font-extrabold text-[#0F172A] mt-3">
-                ${activeProduct.price.toFixed(2)}
+                {activeProduct.price.toFixed(2)} €
               </p>
               <p className="text-sm text-gray-600 mt-3 leading-relaxed">
                 {activeProduct.description}
@@ -420,7 +514,7 @@ export default function App() {
 
               <div className="mt-5">
                 <p className="text-xs font-semibold uppercase text-gray-500 mb-2">
-                  Select EU Size
+                  Choisir la pointure (EU)
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {activeProduct.sizes.split(',').map((raw) => {
@@ -451,7 +545,7 @@ export default function App() {
                 className="mt-auto pt-6"
               >
                 <span className="w-full inline-flex justify-center items-center py-3 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] disabled:bg-gray-300 text-white font-semibold text-sm transition cursor-pointer">
-                  {activeProduct.stock > 0 ? 'Add to Cart' : 'Out of Stock'}
+                  {activeProduct.stock > 0 ? 'Ajouter au panier' : 'Rupture de stock'}
                 </span>
               </button>
             </div>
@@ -459,13 +553,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Cart Drawer */}
+      {/* Tiroir Panier & Commande */}
       {cartOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 flex justify-end">
           <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
               <h3 className="text-lg font-bold text-[#0F172A]">
-                Shopping Cart ({cartCount})
+                Panier ({cartCount})
               </h3>
               <button
                 type="button"
@@ -481,56 +575,88 @@ export default function App() {
 
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {orderConfirmation ? (
-                <div className="text-center py-10 space-y-3">
-                  <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+                <div className="text-center py-10 space-y-4">
+                  <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto" />
                   <h4 className="text-xl font-bold text-[#0F172A]">
-                    Order Confirmed!
+                    Commande enregistrée !
                   </h4>
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm text-emerald-900 space-y-2">
+                    <p className="font-semibold flex items-center justify-center gap-2">
+                      <Phone className="w-4 h-4" />
+                      Vous serez appelé pour confirmer votre commande.
+                    </p>
+                    <p className="text-emerald-700">
+                      Numéro de contact :{' '}
+                      <span className="font-bold">
+                        {orderConfirmation.customer_phone}
+                      </span>
+                    </p>
+                  </div>
                   <p className="text-sm text-gray-600">
-                    Thank you, {orderConfirmation.customer_name}. Order{' '}
+                    Merci, {orderConfirmation.customer_name}. Commande{' '}
                     <span className="font-semibold">#{orderConfirmation.id}</span>{' '}
-                    for{' '}
+                    d&apos;un montant de{' '}
                     <span className="font-semibold">
-                      ${orderConfirmation.total_amount.toFixed(2)}
-                    </span>{' '}
-                    has been placed.
+                      {orderConfirmation.total_amount.toFixed(2)} €
+                    </span>
+                    .
                   </p>
                 </div>
               ) : cart.length === 0 ? (
                 <p className="text-sm text-gray-500 text-center py-12">
-                  Your cart is empty. Pick a pair to get started!
+                  Votre panier est vide. Choisissez une paire pour commencer !
                 </p>
               ) : checkoutOpen ? (
                 <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-gray-600 mb-1">
-                      Full Name
+                      Nom complet
                     </label>
                     <input
                       required
                       minLength={2}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Amine Benali"
+                      placeholder="Ayoub Ezziani"
                       className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-600 mb-1">
-                      Email Address
+                      Numéro de téléphone *
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        required
+                        type="tel"
+                        minLength={8}
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="+212 6 12 34 56 78"
+                        className="w-full pl-9 pr-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
+                      />
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      Notre équipe vous appellera à ce numéro pour confirmer votre commande.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                      Adresse e-mail
                     </label>
                     <input
                       required
                       type="email"
                       value={customerEmail}
                       onChange={(e) => setCustomerEmail(e.target.value)}
-                      placeholder="amine@example.com"
+                      placeholder="client@example.com"
                       className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-600 mb-1">
-                      Shipping Address
+                      Adresse de livraison
                     </label>
                     <textarea
                       required
@@ -553,16 +679,18 @@ export default function App() {
                       <img
                         src={item.product.image_url}
                         alt={item.product.name}
-                        className="w-full h-full object-contain"
+                        className="w-full h-full object-contain mix-blend-multiply"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="font-semibold text-sm text-[#0F172A] truncate">
                         {item.product.name}
                       </h4>
-                      <p className="text-xs text-gray-500">EU {item.size}</p>
+                      <p className="text-xs text-gray-500">
+                        {genderLabel(item.product.gender)} · EU {item.size}
+                      </p>
                       <p className="text-sm font-bold text-[#0F172A] mt-1">
-                        ${(item.product.price * item.quantity).toFixed(2)}
+                        {(item.product.price * item.quantity).toFixed(2)} €
                       </p>
                       <div className="flex items-center gap-2 mt-2">
                         <button
@@ -600,7 +728,7 @@ export default function App() {
               <div className="p-6 border-t border-gray-200 space-y-3">
                 <div className="flex items-center justify-between text-base font-bold">
                   <span>Total</span>
-                  <span>${cartTotal.toFixed(2)}</span>
+                  <span>{cartTotal.toFixed(2)} €</span>
                 </div>
                 {checkoutOpen ? (
                   <div className="flex gap-2">
@@ -609,7 +737,7 @@ export default function App() {
                       onClick={() => setCheckoutOpen(false)}
                       className="px-4 py-3 rounded-full border border-gray-300 text-sm font-semibold cursor-pointer"
                     >
-                      Back
+                      Retour
                     </button>
                     <button
                       type="submit"
@@ -617,7 +745,7 @@ export default function App() {
                       disabled={submitting}
                       className="flex-1 py-3 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition cursor-pointer disabled:bg-gray-400"
                     >
-                      {submitting ? 'Placing Order...' : 'Confirm Order'}
+                      {submitting ? 'Envoi en cours...' : 'Commander'}
                     </button>
                   </div>
                 ) : (
@@ -626,7 +754,7 @@ export default function App() {
                     onClick={() => setCheckoutOpen(true)}
                     className="w-full py-3 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-semibold transition cursor-pointer"
                   >
-                    Proceed to Checkout
+                    Passer la commande
                   </button>
                 )}
               </div>

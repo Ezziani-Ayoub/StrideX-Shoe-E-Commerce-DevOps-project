@@ -24,12 +24,12 @@ Ce projet individuel met en œuvre une **chaîne DevOps complète, automatisée 
 ## 2. Présentation de l'application (StrideX)
 
 * **API Backend :** Python **FastAPI** + SQLAlchemy + **PostgreSQL 16**
-  * Endpoints métier : `/api/categories`, `/api/products` (filtre, recherche, tri), `/api/products/{id}`, `/api/orders`
+  * Endpoints métier : `/api/categories`, `/api/products` (filtre catégorie, genre **Homme / Femme**, recherche, tri), `/api/products/{id}`, `/api/orders` (avec **numéro de téléphone** et confirmation par appel)
   * Endpoints d'observabilité : `/health` (*liveness*), `/ready` (*readiness* base de données), `/metrics` (format Prometheus)
   * **Journalisation structurée JSON** sur `stdout` pour l'ingestion centralisée par Loki
-  * **Tests unitaires :** `pytest` — **8/8 tests réussis, 98,34 % de couverture** (seuil CI `>= 80 %` largement dépassé)
+  * **Tests unitaires :** `pytest` — **8/8 tests réussis, 94,81 % de couverture** (seuil CI `>= 80 %` largement dépassé)
 * **Frontend Boutique :** **React + Vite + Tailwind CSS**, servi par **Nginx non-root** sur `alpine:3.24`
-  * 6 catégories (*Sneakers, Running, Boots, Formal, Basketball, Sandals*), 12 paires de chaussures avec visuels studio, sélection de pointure, panier dynamique et validation de commande.
+  * 6 catégories (*Sneakers, Running, Bottes, Classique, Basketball, Sandales*), **18 modèles uniques avec 18 photos distinctes** (aucune image répétée), filtre **Homme / Femme / Tous**, sélection de pointure, panier dynamique avec **numéro de téléphone** et message *"Vous serez appelé pour confirmer votre commande."*
 
 ---
 
@@ -114,7 +114,7 @@ Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2
 
 ## 7. Monitoring, logs centralisés et alerting
 
-* **Prometheus :** Les 4 cibles de collecte sont **`UP`** (`prometheus`, `stridex-backend-dev`, `stridex-backend-staging`, `stridex-backend-prod`), exposant chacune `stridex_catalog_products_total = 12`.
+* **Prometheus :** Les 4 cibles de collecte sont **`UP`** (`prometheus`, `stridex-backend-dev`, `stridex-backend-staging`, `stridex-backend-prod`), exposant chacune `stridex_catalog_products_total = 18`.
 * **Grafana :** Tableau de bord **StrideX** (8 panneaux) et sources de données **Prometheus** et **Loki** pré-provisionnés.
 * **Loki + Promtail :** Parseur CRI configuré sur `/var/log/pods/stridex-*/*/*.log`. Labels confirmés dans Loki : `container`, `filename`, `job`, `level`, `namespace` (`stridex-dev`, `stridex-staging`, `stridex-prod`), `pod`, `service_name`, `stream`.
 

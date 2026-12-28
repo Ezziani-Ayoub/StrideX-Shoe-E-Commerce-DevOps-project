@@ -50,20 +50,35 @@ def test_list_categories(client: TestClient):
     assert {"sneakers", "running", "boots", "formal", "basketball", "sandals"} == slugs
 
 
-def test_list_products_and_filters(client: TestClient):
+def test_list_products_unique_images_and_filters(client: TestClient):
     res = client.get("/api/products")
     assert res.status_code == 200
     all_products = res.json()
-    assert len(all_products) == 12
+    assert len(all_products) == 18
+
+    # Every product must have its own unique image URL
+    image_urls = [p["image_url"] for p in all_products]
+    assert len(image_urls) == len(set(image_urls)), "Duplicate product images detected!"
+
+    # Gender filters (men/women include unisex)
+    men = client.get("/api/products?gender=men")
+    assert men.status_code == 200
+    assert len(men.json()) > 0
+    assert all(p["gender"] in ("men", "unisex") for p in men.json())
+
+    women = client.get("/api/products?gender=women")
+    assert women.status_code == 200
+    assert len(women.json()) > 0
+    assert all(p["gender"] in ("women", "unisex") for p in women.json())
 
     by_cat = client.get("/api/products?category=running")
     assert by_cat.status_code == 200
-    assert len(by_cat.json()) == 2
+    assert len(by_cat.json()) == 4
     assert all(p["category"]["slug"] == "running" for p in by_cat.json())
 
     by_search = client.get("/api/products?search=Chelsea")
     assert by_search.status_code == 200
-    assert len(by_search.json()) == 2
+    assert len(by_search.json()) == 1
 
     sorted_asc = client.get("/api/products?sort=price_asc")
     prices = [p["price"] for p in sorted_asc.json()]
@@ -87,20 +102,23 @@ def test_get_product_detail_and_404(client: TestClient):
     assert missing.status_code == 404
 
 
-def test_create_and_list_orders(client: TestClient):
+def test_create_and_list_orders_with_phone(client: TestClient):
     product_before = client.get("/api/products/1").json()
     initial_stock = product_before["stock"]
 
     payload = {
         "customer_name": "Salma Idrissi",
         "customer_email": "salma@example.com",
+        "customer_phone": "+212 6 12 34 56 78",
         "shipping_address": "45 Rue Zerktouni, Casablanca",
         "items": [{"product_id": 1, "size": "40", "quantity": 2}],
     }
     res = client.post("/api/orders", json=payload)
     assert res.status_code == 201
     order = res.json()
-    assert order["status"] == "confirmed"
+    assert order["status"] == "pending_call"
+    assert order["customer_phone"] == "+212 6 12 34 56 78"
+    assert "appelé" in order["message"].lower()
     assert order["total_amount"] == round(product_before["price"] * 2, 2)
 
     product_after = client.get("/api/products/1").json()
@@ -117,6 +135,7 @@ def test_order_validation_errors(client: TestClient):
         json={
             "customer_name": "Test User",
             "customer_email": "test@example.com",
+            "customer_phone": "0612345678",
             "shipping_address": "123 Test Street",
             "items": [{"product_id": 9999, "size": "42", "quantity": 1}],
         },
@@ -128,8 +147,21 @@ def test_order_validation_errors(client: TestClient):
         json={
             "customer_name": "Test User",
             "customer_email": "test@example.com",
+            "customer_phone": "0612345678",
             "shipping_address": "123 Test Street",
-            "items": [{"product_id": 5, "size": "42", "quantity": 20}],
+            "items": [{"product_id": 9, "size": "42", "quantity": 20}],
         },
     )
     assert too_many.status_code == 409
+
+    bad_phone = client.post(
+        "/api/orders",
+        json={
+            "customer_name": "Test User",
+            "customer_email": "test@example.com",
+            "customer_phone": "12",
+            "shipping_address": "123 Test Street",
+            "items": [{"product_id": 1, "size": "42", "quantity": 1}],
+        },
+    )
+    assert bad_phone.status_code == 422
