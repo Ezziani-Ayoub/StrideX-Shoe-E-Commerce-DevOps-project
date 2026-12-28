@@ -1,38 +1,38 @@
-# StrideX — Target DevOps Architecture
+# StrideX — Architecture DevOps cible
 
-## End-to-End DevOps Chain
+## Chaîne DevOps de bout en bout
 
 ```mermaid
 flowchart LR
-    DEV["Developer\nGitHub (feature/*, develop, main)"] --> CI["GitHub Actions\nGitleaks + Bandit + Ruff + Pytest\n+ SonarQube + Trivy + IaC Check"]
-    CI --> REG["GHCR\nVersioned Docker Images\n(non-root)"]
-    REG --> CD["CD Pipeline\nAuto: staging\nManual gate: prod\nRollback < 5 min"]
+    DEV["Développeur\nGitHub (feature/*, develop, main)"] --> CI["GitHub Actions\nGitleaks + Bandit + Ruff + Pytest\n+ SonarQube + Trivy + Validation IaC"]
+    CI --> REG["GHCR\nImages Docker versionnées\n(non-root)"]
+    REG --> CD["Pipeline CD\nAuto : recette (staging)\nValidation manuelle : prod\nRollback < 5 min"]
     CD --> K8S["Kubernetes (K3s)\nstridex-dev / staging / prod\nHPA + Ingress + TLS + RBAC\n+ NetworkPolicies"]
-    IAC["Terraform + Ansible\nAzure VNet, VM, Disk, Storage\nRemote Locked State (Blob)"] -.-> K8S
-    K8S --> MON["Monitoring & Logs\nPrometheus + Grafana\nLoki + Alertmanager"]
-    MON -.->|Feedback loop| DEV
+    IAC["Terraform + Ansible\nAzure VNet, VM, Disque, Stockage\nÉtat distant verrouillé (Blob)"] -.-> K8S
+    K8S --> MON["Monitoring & Logs\nPrometheus + Grafana\nLoki + Promtail + Alertmanager"]
+    MON -.->|"Boucle de retour"| DEV
 ```
 
-## Runtime Architecture (Inside Each Namespace)
+## Architecture d'exécution (dans chaque namespace)
 
 ```mermaid
 flowchart TB
-    USER["User Browser (HTTPS / TLS)"] --> ING["NGINX Ingress Controller"]
+    USER["Navigateur utilisateur (HTTP / HTTPS TLS)"] --> ING["Contrôleur Ingress NGINX"]
     ING -->|/| FE["Frontend (React + Nginx)\nnon-root UID 101, HPA 2..5"]
     ING -->|/api| BE["Backend (Python FastAPI)\nnon-root UID 10001, HPA 2..6"]
     FE -->|/api| BE
-    BE --> DB["PostgreSQL 16\nPVC 5Gi, Secret creds"]
-    PROM["Prometheus\n(monitoring ns)"] -.->|/metrics| BE
-    LOKI["Loki + Promtail\n(monitoring ns)"] -.->|JSON stdout logs| BE
-    PROM --> GRAF["Grafana Dashboards"]
-    PROM --> ALERT["Alertmanager\n(Email / Slack)"]
+    BE --> DB["PostgreSQL 16\nPVC 5 Go, identifiants via Secret"]
+    PROM["Prometheus\n(ns monitoring)"] -.->|/metrics| BE
+    LOKI["Loki + Promtail\n(ns monitoring)"] -.->|"logs JSON stdout"| BE
+    PROM --> GRAF["Tableaux de bord Grafana"]
+    PROM --> ALERT["Alertmanager\n(E-mail / Slack)"]
 ```
 
-## SLO & KPI Targets
+## Objectifs SLO et indicateurs (KPIs)
 
-| Metric | Target | Alert Rule |
-| :--- | :--- | :--- |
-| Availability | `>= 99.5%` | `StrideXBackendDown` (`for: 1m`) |
-| Latency (p95) | `< 300 ms` | `StrideXHighLatency` (`for: 2m`) |
-| Detection time | `< 5 min` | `for` windows `1m–3m` + scrape `15s` |
-| Error rate | `< 5%` 5xx | `StrideXHighErrorRate` (`for: 2m`) |
+| Indicateur | Objectif cible | Règle d'alerte |
+| :--- | :---: | :--- |
+| Disponibilité | `>= 99,5 %` | `StrideXBackendDown` (`for: 1m`) |
+| Temps de réponse (p95) | `< 300 ms` | `StrideXHighLatency` (`for: 2m`) |
+| Délai de détection | `< 5 min` | Fenêtres `for` de `1m` à `3m` + scrape `15s` |
+| Taux d'erreurs 5xx | `< 5 %` | `StrideXHighErrorRate` (`for: 2m`) |

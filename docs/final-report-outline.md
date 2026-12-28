@@ -1,34 +1,34 @@
-# Final Project Report — Structure
+# Rapport final du projet — Plan détaillé
 
-Use this outline for your PDF submission (*soutenance* & final report).
+Ce plan sert de structure pour le rendu PDF et la soutenance. Le rapport complet rédigé se trouve dans [final-report.md](./final-report.md).
 
-1. **Introduction & Context**
-   - Problem statement (manual deployments, lack of visibility, late security checks).
-   - Four measurable objectives: Automate, Standardize, Deploy, Monitor.
-2. **Application Overview (StrideX Shoe Store)**
-   - Screenshots of categories, product modal, cart, and order confirmation.
-   - Technical choices: FastAPI (Python), PostgreSQL, React + Vite + Tailwind CSS.
-3. **Target Architecture**
-   - Include diagrams from `docs/architecture.md`.
-   - Explain the feedback loop from production monitoring back to backlog.
-4. **Git & CI/CD Pipeline (35% weight w/ IaC)**
-   - Branching strategy (`main`, `develop`, `feature/*`) & screenshot of protected branches.
-   - Pipeline stages screenshot (`secret-detection → sast-and-quality → backend-test / frontend-build / iac-and-k8s-validate / trivy-deps → build-and-scan-images (GHCR) → deploy-staging / deploy-prod`).
-   - Test coverage report (`pytest --cov`) and SonarQube Quality Gate screenshot.
-   - Rollback demonstration (`< 5 min`).
+1. **Introduction et contexte**
+   - Problématique (déploiements manuels, manque de visibilité, contrôles de sécurité tardifs).
+   - Quatre objectifs mesurables : Automatiser, Standardiser, Déployer, Superviser.
+2. **Présentation de l'application (StrideX — Boutique de chaussures)**
+   - Captures d'écran des catégories, de la fiche produit, du panier et de la confirmation de commande.
+   - Choix techniques : FastAPI (Python), PostgreSQL 16, React + Vite + Tailwind CSS.
+3. **Architecture cible**
+   - Intégrer les schémas de [architecture.md](./architecture.md).
+   - Expliquer la boucle de retour entre la supervision en production et le backlog.
+4. **Git et pipeline CI/CD (35 % avec IaC)**
+   - Stratégie de branches (`main`, `develop`, `feature/*`) et capture des branches protégées.
+   - Capture des étapes du pipeline (`secret-detection → sast-and-quality → backend-test / frontend-build / iac-and-k8s-validate / trivy-deps → build-and-scan-images (GHCR) → deploy-staging / deploy-prod`).
+   - Rapport de couverture (`pytest --cov` : **98,34 %**) et configuration Quality Gate SonarQube.
+   - Démonstration du rollback (`< 5 min` — **72 secondes mesurées**).
 5. **Infrastructure as Code (Terraform + Ansible)**
-   - Reusable Terraform modules (`network`, `compute`, `storage`) and locked Azure Blob remote state.
-   - Idempotent Ansible playbook & `infra/recreate.sh` single-command proof.
-6. **Cloud & Kubernetes (30% weight w/ Monitoring)**
-   - Docker multi-stage non-root images and sizes.
-   - `kubectl get all -n stridex-dev / staging / prod`.
-   - HPA scaling, Ingress + TLS, ConfigMaps, Secrets, RBAC, NetworkPolicies.
-7. **Monitoring, Logs & Alerting**
-   - Grafana dashboard screenshot showing KPIs (`99.5%`, `< 300 ms`, `< 5 min`).
-   - Loki structured JSON log queries.
-   - Screenshots of **3 triggered alerts** (Alertmanager + Email/Slack).
-8. **DevSecOps Security (10% weight)**
-   - Gitleaks secret scan, Bandit SAST, Trivy dependency & container scan results (including failing a pipeline on a critical CVE).
-   - Least privilege, RBAC, NetworkPolicies, TLS.
-9. **Conclusion & Lessons Learned**
-   - Challenges encountered and improvements for the future.
+   - Modules Terraform réutilisables (`network`, `compute`, `storage`) et état distant verrouillé Azure Blob.
+   - Playbook Ansible idempotent et preuve de recréation en une commande (`infra/recreate.sh`).
+6. **Cloud et Kubernetes (30 % avec Monitoring)**
+   - Images Docker multi-stage non-root et tailles optimisées.
+   - Résultats `kubectl get all -n stridex-dev / staging / prod`.
+   - HPA, Ingress + TLS prêt, ConfigMaps, Secrets, RBAC, NetworkPolicies.
+7. **Monitoring, logs centralisés et alerting**
+   - Capture du tableau de bord Grafana affichant les KPIs (`99,5 %`, `< 300 ms`, `< 5 min`).
+   - Requêtes de logs JSON dans Loki (`{namespace="stridex-prod"}`).
+   - Preuves des **3 alertes testées** (Prometheus / Alertmanager).
+8. **Sécurité DevSecOps (10 %)**
+   - Résultats Gitleaks, Bandit SAST et Trivy (incluant le blocage réel du pipeline sur des CVEs `CRITICAL` avant correction).
+   - Moindre privilège, RBAC, NetworkPolicies, TLS.
+9. **Conclusion et perspectives**
+   - Difficultés rencontrées, leçons apprises et améliorations futures.

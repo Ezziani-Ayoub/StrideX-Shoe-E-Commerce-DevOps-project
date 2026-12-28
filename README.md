@@ -1,54 +1,64 @@
-# StrideX — Shoe E-Commerce DevOps Project
+# StrideX — Projet DevOps E-Commerce de Chaussures
 
-EMSI DevOps Project (*CI/CD, IaC, Cloud & Monitoring*) — built strictly according to the project specification (*Cahier des charges*).
+Projet DevOps EMSI (*CI/CD, IaC, Cloud et Monitoring*) — réalisé strictement selon le cahier des charges fourni.
 
-## Locked Stack (Directly From the Specification)
+## Stack technique retenue
 
-| Domain | Tool |
+| Domaine | Outil |
 | :--- | :--- |
-| **Application** | Python (**FastAPI**) + **PostgreSQL** + **React (Vite + Tailwind CSS)** |
-| **Source Control & CI/CD** | **GitHub** + **GitHub Actions** (`.github/workflows/`) + **GHCR** |
-| **Quality & Security** | **SonarQube**, **Gitleaks** (secret detection), **Trivy** (dependency & image scan) |
-| **Containers** | **Docker** (multi-stage, non-root, no baked-in secrets) |
-| **IaC** | **Terraform** (provisioning, remote locked state) + **Ansible** (idempotent host config) |
+| **Application** | Python (**FastAPI**) + **PostgreSQL 16** + **React (Vite + Tailwind CSS)** |
+| **Gestion de code & CI/CD** | **GitHub** + **GitHub Actions** (`.github/workflows/`) + **GHCR** |
+| **Qualité & Sécurité** | **SonarQube**, **Ruff**, **Bandit** (SAST), **Gitleaks** (détection de secrets), **Trivy** (scan dépendances & images) |
+| **Conteneurs** | **Docker** (builds multi-stage, utilisateur non-root, aucun secret intégré) |
+| **IaC** | **Terraform** (provisionnement modulaire, état distant verrouillé) + **Ansible** (configuration idempotente) |
 | **Cloud & Orchestration** | **Azure for Students** + **Kubernetes (K3s)** (`dev`, `staging`, `prod`) |
-| **Monitoring & Logs** | **Prometheus** + **Grafana** + **Alertmanager** + **Loki** |
+| **Monitoring & Logs** | **Prometheus** + **Grafana** + **Alertmanager** + **Loki + Promtail** |
 
-## Repository Structure
+## Structure du dépôt
 
 ```text
 shoe-store-devops/
-├── backend/            # Python FastAPI REST API + pytest + /health + /metrics + JSON logs
-├── frontend/           # React + Vite + Tailwind CSS shoe storefront (Nginx non-root)
+├── backend/            # API REST Python FastAPI + pytest + /health + /ready + /metrics + logs JSON
+├── frontend/           # Boutique React + Vite + Tailwind CSS (Nginx non-root sur Alpine 3.24)
 ├── infra/
-│   ├── terraform/      # Modules + environments (network, VM/cluster, storage, remote state)
-│   └── ansible/        # Idempotent server configuration & K3s/Kubernetes setup
+│   ├── terraform/      # Modules réutilisables (network, compute, storage) + état distant Azure Blob
+│   ├── ansible/        # Playbook idempotent (UFW, fail2ban, K3s, NGINX Ingress)
+│   └── recreate.sh     # Script de recréation complète en une seule commande
 ├── k8s/
 │   ├── base/           # Deployments, Services, Ingress, ConfigMaps, Secrets, HPA, RBAC, NetworkPolicies
-│   └── overlays/       # Isolated dev, staging (recette), and prod environments
-├── monitoring/         # Prometheus, Alertmanager, Grafana dashboards, Loki config
-├── docs/               # Architecture diagram, install guide, final report
-├── .github/workflows/  # CI/CD pipeline (ci-cd.yml) & rollback workflow (rollback.yml)
-├── docker-compose.yml  # Local development stack
+│   └── overlays/       # Environnements isolés : dev, staging (recette) et prod
+├── monitoring/         # Prometheus, Alertmanager, tableaux de bord Grafana, Loki et Promtail
+├── docs/               # Schéma d'architecture, guide d'installation, plan et rapport final (FR)
+├── .github/workflows/  # Pipeline CI/CD (ci-cd.yml) et workflow de rollback (rollback.yml)
+├── docker-compose.yml  # Stack de développement locale
 ├── sonar-project.properties
-└── .gitleaks.toml      # Secret detection config
+└── .gitleaks.toml      # Configuration de détection des secrets
 ```
 
-## Branching Strategy
+## Stratégie de branches
 
-- `main`: Protected production branch (changes via Pull Request only; manual approval required for prod deploy).
-- `develop`: Integration branch (auto-deploys to `staging` / *recette* after passing CI & security scans).
-- `feature/*`: Individual feature branches merged into `develop` via Pull Request.
+- `main` : Branche de production protégée (modifications via Pull Request uniquement ; validation manuelle requise avant le déploiement en production).
+- `develop` : Branche d'intégration protégée (déploiement automatique en `staging` / *recette* après réussite des tests et scans de sécurité).
+- `feature/*` : Branches de travail individuelles fusionnées dans `develop` via Pull Request.
 
-## Specification Traceability
+## Conformité au cahier des charges
 
-- **CI-01**: Pipeline triggers automatically on every push and merge request.
-- **CI-02**: Build & unit tests with coverage report (`pytest --cov`).
-- **CI-03**: Code quality analysis with SonarQube.
-- **CI-04**: Versioned Docker image built and pushed to registry.
-- **CD-01**: Auto-deploy to `staging` (*recette*); manual approval for `prod`.
-- **CD-02**: Rollback in under 5 minutes (`kubectl rollout undo`).
-- **IaC-01..05**: Terraform provisioning + Ansible idempotent configuration + versioned modules + locked remote state.
-- **Cloud**: Non-root Docker images, K8s Deployments/Services/Ingress/ConfigMaps/Secrets, HPA, health probes, 3 isolated envs.
-- **Monitoring**: Prometheus metrics, Loki logs, Alertmanager rules (3+ tested alerts), KPIs (`99.5%` uptime, `< 300 ms` latency, `< 5 min` detection).
-- **Security**: SAST, secret detection, Trivy scan (pipeline fails on critical issues), external secrets, RBAC, NetworkPolicies, TLS.
+- **CI-01** : Déclenchement automatique à chaque push ou Pull Request.
+- **CI-02** : Compilation et tests unitaires avec rapport de couverture (`pytest --cov`, seuil `>= 80%` — **98,34 %** atteints).
+- **CI-03** : Analyse qualité du code (**Ruff**, **Bandit** et configuration **SonarQube** prête).
+- **CI-04** : Construction et publication des images Docker versionnées vers **GHCR**.
+- **CD-01** : Déploiement automatique en `staging` (*recette*), validation manuelle obligatoire pour `production`.
+- **CD-02** : Retour arrière (*rollback*) en moins de 5 minutes (`kubectl rollout undo` — **72 secondes mesurées**).
+- **IaC-01..05** : Provisionnement Terraform modulaire + configuration Ansible idempotente + état distant verrouillé (Azure Blob).
+- **Cloud** : Images Docker non-root, Kubernetes (Deployments, Services, Ingress, ConfigMaps, Secrets, HPA, sondes de santé), 3 environnements isolés.
+- **Monitoring** : Métriques Prometheus, logs centralisés Loki/Promtail, règles Alertmanager (**3 alertes testées**), KPIs (`99,5 %` disponibilité, `< 300 ms` temps de réponse, `< 5 min` délai de détection).
+- **Sécurité (DevSecOps)** : SAST, détection de secrets, scan Trivy bloquant en cas de faille `CRITICAL`, secrets hors du code, RBAC, NetworkPolicies, TLS prêt (`ClusterIssuer`).
+
+## Liens en direct (Azure — `spaincentral`)
+
+- **Boutique Production :** `http://stridex.158.158.117.141.nip.io`
+- **Boutique Recette (*staging*) :** `http://staging.158.158.117.141.nip.io`
+- **Boutique Développement :** `http://dev.158.158.117.141.nip.io`
+- **Grafana :** `http://grafana.158.158.117.141.nip.io`
+- **Prometheus :** `http://prometheus.158.158.117.141.nip.io/targets`
+- **Alertmanager :** `http://alertmanager.158.158.117.141.nip.io`
