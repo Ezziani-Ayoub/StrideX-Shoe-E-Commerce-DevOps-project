@@ -1,154 +1,158 @@
-# Final Project Report — StrideX Shoe E-Commerce DevOps Project
+# Rapport final — Projet DevOps StrideX (E-Commerce de Chaussures)
 
-**Author:** Ayoub Ezziani (`ayoubezziani03@gmail.com`)  
-**Institution:** EMSI — DevOps Project (*CI/CD, IaC, Cloud et Monitoring*)  
-**Instructor:** Said WAHID (*Formateur DevOps*)  
-**Date:** December 2026  
-**Repository:** https://github.com/Ezziani-Ayoub/StrideX-Shoe-E-Commerce-DevOps-project
-
----
-
-## 1. Context & Objectives
-
-Traditional manual deployments suffer from human error, inconsistent environments (`dev` / `staging` / `prod`), poor visibility into application health, and late security checks.
-
-This individual project delivers a complete, reproducible, automated **end-to-end DevOps chain** around **StrideX**, a containerized shoe e-commerce platform, meeting four measurable objectives:
-
-1. **Automate:** End-to-end CI/CD pipeline (build, test, quality, security, Docker push, deployment, rollback).
-2. **Standardize:** Infrastructure as Code (**Terraform + Ansible**) with locked remote state and reusable modules.
-3. **Deploy:** Multi-environment **Kubernetes (K3s)** platform on **Azure for Students** with autoscaling and health probes.
-4. **Monitor:** Proactive observability with **Prometheus**, **Grafana**, **Loki + Promtail**, and **Alertmanager**.
+**Auteur :** Ayoub Ezziani (`ayoubezziani03@gmail.com`)  
+**Établissement :** EMSI — Projet DevOps (*CI/CD, IaC, Cloud et Monitoring*)  
+**Encadrant :** Said WAHID (*Formateur DevOps*)  
+**Date :** Décembre 2026  
+**Dépôt GitHub :** https://github.com/Ezziani-Ayoub/StrideX-Shoe-E-Commerce-DevOps-project
 
 ---
 
-## 2. Application Overview (StrideX Shoe Store)
+## 1. Contexte et objectifs
 
-* **Backend API:** Python **FastAPI** + SQLAlchemy + **PostgreSQL 16**
-  * Endpoints: `/api/categories`, `/api/products` (filter, search, sort), `/api/products/{id}`, `/api/orders`
-  * Observability endpoints: `/health` (liveness), `/ready` (DB readiness), `/metrics` (Prometheus)
-  * Structured **JSON logging** to `stdout` for Loki ingestion
-  * **Unit tests:** `pytest` — **8/8 passed, 98.34% coverage** (exceeds `>= 80%` CI gate)
-* **Frontend Storefront:** **React + Vite + Tailwind CSS** served via non-root **Nginx** on patched `alpine:3.24`
-  * 6 shoe categories (*Sneakers, Running, Boots, Formal, Basketball, Sandals*), 12 seeded products with studio photography, size selector, cart drawer, and checkout flow.
+Les déploiements manuels classiques entraînent des erreurs humaines, des divergences entre les environnements (`dev`, `recette`, `prod`), un manque de visibilité sur l'état des applications et des contrôles de sécurité trop tardifs.
 
----
+Ce projet individuel met en œuvre une **chaîne DevOps complète, automatisée et reproductible** autour de **StrideX**, une plateforme e-commerce de chaussures conteneurisée, répondant aux quatre objectifs mesurables du cahier des charges :
 
-## 3. Target Architecture
-
-See [docs/architecture.md](./architecture.md) for Mermaid diagrams covering:
-1. End-to-end DevOps chain (`GitHub → GitHub Actions → GHCR → K3s → Monitoring → Feedback Loop`).
-2. Runtime architecture inside each isolated Kubernetes namespace (`stridex-dev`, `stridex-staging`, `stridex-prod`).
+1. **Automatiser :** Pipeline CI/CD complet (compilation, tests, qualité, sécurité, publication d'images Docker, déploiement et rollback).
+2. **Standardiser :** Infrastructure as Code (**Terraform + Ansible**) avec modules réutilisables et état distant verrouillé.
+3. **Déployer :** Orchestration **Kubernetes (K3s)** sur **Azure for Students** avec 3 environnements isolés, autoscaling et sondes de santé.
+4. **Superviser :** Observabilité proactive via **Prometheus**, **Grafana**, **Loki + Promtail** et **Alertmanager**.
 
 ---
 
-## 4. Source Control & CI/CD Pipeline
+## 2. Présentation de l'application (StrideX)
 
-### Branching Strategy & Protection
-* Branches: `main` (production), `develop` (integration / staging), `feature/*` (development).
-* **Both `main` and `develop` are protected** on GitHub: Pull Requests required, force pushes and deletions disabled, and **all 7 CI status checks required**.
-* Key Pull Requests:
-  * **PR #1** (`develop` → `main`): Initial full DevOps implementation & green CI/CD verification.
-  * **PR #2** (`feature/azure-iac` → `develop`): Migration to Azure for Students Terraform modules & Blob locked remote state.
-  * **PR #3** (`feature/k3s-tls-san` → `develop`): Live deployment fixes (`--tls-san`, `spaincentral` `Standard_D2s_v4`, Promtail CRI parser for K3s).
+* **API Backend :** Python **FastAPI** + SQLAlchemy + **PostgreSQL 16**
+  * Endpoints métier : `/api/categories`, `/api/products` (filtre, recherche, tri), `/api/products/{id}`, `/api/orders`
+  * Endpoints d'observabilité : `/health` (*liveness*), `/ready` (*readiness* base de données), `/metrics` (format Prometheus)
+  * **Journalisation structurée JSON** sur `stdout` pour l'ingestion centralisée par Loki
+  * **Tests unitaires :** `pytest` — **8/8 tests réussis, 98,34 % de couverture** (seuil CI `>= 80 %` largement dépassé)
+* **Frontend Boutique :** **React + Vite + Tailwind CSS**, servi par **Nginx non-root** sur `alpine:3.24`
+  * 6 catégories (*Sneakers, Running, Boots, Formal, Basketball, Sandals*), 12 paires de chaussures avec visuels studio, sélection de pointure, panier dynamique et validation de commande.
 
-### CI/CD Workflow (`.github/workflows/ci-cd.yml` & `rollback.yml`)
+---
 
-| Req | Implementation | Verification |
+## 3. Architecture cible
+
+Les diagrammes Mermaid détaillés sont disponibles dans [docs/architecture.md](./architecture.md) :
+1. **Chaîne DevOps de bout en bout :** `GitHub → GitHub Actions → GHCR → K3s (Azure) → Monitoring/Logs → Boucle de retour`.
+2. **Architecture runtime :** Isolation par namespace (`stridex-dev`, `stridex-staging`, `stridex-prod`) avec Ingress NGINX, Frontend, Backend, PostgreSQL, Prometheus, Loki/Promtail, Grafana et Alertmanager.
+
+---
+
+## 4. Gestion de code et pipeline CI/CD
+
+### Stratégie de branches et protection
+* Branches utilisées : `main` (production), `develop` (intégration / recette) et `feature/*` (fonctionnalités individuelles).
+* **Les branches `main` et `develop` sont protégées** sur GitHub : Pull Request obligatoire, interdiction des *force push* et suppressions, et **7 contrôles CI obligatoires** avant toute fusion.
+* Historique des Pull Requests principales :
+  * **PR #1** (`develop` → `main`) : Implémentation DevOps complète et première validation CI/CD verte.
+  * **PR #2** (`feature/azure-iac` → `develop`) : Migration Terraform vers Azure for Students et état distant verrouillé Azure Blob.
+  * **PR #3** (`feature/k3s-tls-san` → `develop`) : Corrections validées en live (`--tls-san`, région `spaincentral`, VM `Standard_D2s_v4`, parseur CRI Promtail pour K3s).
+  * **PR #4** (`feature/final-report` → `develop`) : Ajout du rapport final avec preuves mesurées.
+  * **PR #5** (`develop` → `main`) : Promotion finale en production (`main` synchronisée et verte).
+
+### Exigences CI/CD (`.github/workflows/ci-cd.yml` et `rollback.yml`)
+
+| Exigence | Implémentation | Résultat vérifié |
 | :--- | :--- | :--- |
-| **CI-01** | Triggers automatically on `push` (`main`, `develop`, `feature/**`) and `pull_request` | Active on every PR & push |
-| **CI-02** | `pytest --cov=app --cov-fail-under=80` + JUnit/Cobertura artifacts; `vite build` | **98.34% coverage**, build passes |
-| **CI-03** | **Ruff** + **Bandit** SAST on every run; `sonar-project.properties` & SonarQube gate ready | Passing in CI |
-| **CI-04** | Multi-stage non-root Docker images tagged with commit SHA & pushed to **GHCR** | Images live in GHCR |
-| **CD-01** | GitHub Environments: `staging` (auto on `develop`), `production` (**manual reviewer approval** required) | Configured (`Ezziani-Ayoub`) |
-| **CD-02** | `.github/workflows/rollback.yml` (`kubectl rollout undo`) | **Measured live: 72 seconds** (`< 5 min`) |
+| **CI-01** | Déclenchement automatique sur `push` (`main`, `develop`, `feature/**`) et `pull_request` | Actif sur chaque push et PR |
+| **CI-02** | `pytest --cov=app --cov-fail-under=80` + artefacts JUnit/Cobertura ; `vite build` | **98,34 % de couverture**, build OK |
+| **CI-03** | **Ruff** + **Bandit** (SAST) à chaque exécution ; `sonar-project.properties` prêt pour SonarQube | Réussi en CI |
+| **CI-04** | Builds Docker multi-stage non-root, tagués par SHA de commit, publiés sur **GHCR** | Images poussées sur GHCR |
+| **CD-01** | Environnements GitHub : `staging` (automatique sur `develop`), `production` (**validation manuelle requise**) | Configuré (`Ezziani-Ayoub`) |
+| **CD-02** | Workflow `.github/workflows/rollback.yml` (`kubectl rollout undo`) | **Mesuré en direct : 72 secondes** (`< 5 min`) |
 
-### Live Rollback Measurement (`CD-02`)
-On `stridex-staging`, updating `deployment/backend` to a test revision (`DEMO_RELEASE=v2-bad`) and rolling back via `kubectl rollout undo deployment/backend` completed in **72 seconds** total (revisions rolled cleanly back to healthy `2/2` replicas).
+### Démonstration de rollback (`CD-02`)
+Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2-bad`) a été lancé puis annulé avec `kubectl rollout undo deployment/backend`. Le retour à un état sain (`2/2` réplicas disponibles) a pris **72 secondes** au total (très inférieur à la limite de 5 minutes).
 
 ---
 
 ## 5. Infrastructure as Code (Terraform + Ansible)
 
-* **Cloud Provider:** **Azure for Students** (region: `spaincentral`, VM: `Standard_D2s_v4` — 2 vCPU / 8 GB RAM)
-* **Terraform (`infra/terraform/`):**
-  * **Reusable modules (`IaC-04`):** `modules/network`, `modules/compute`, `modules/storage`
-  * **Locked remote state (`IaC-05`):** Azure Blob Storage (`ststridextf1450429064`, container `tfstate`, TLS 1.2, private access) — state lease lock acquired & released automatically.
-  * **Resources provisioned:** `14/14` (`rg-stridex-prod`, `vnet-stridex-prod`, `snet-stridex-prod`, `nsg-stridex-prod`, Static IP `158.158.117.141`, `vm-stridex-prod-k8s`, 20 GB managed disk, private backup Storage Account `ststridexgjrv5k`).
-* **Ansible (`infra/ansible/playbook.yml`, `IaC-03`):**
-  * Idempotent run: **`ok=12 changed=8 unreachable=0 failed=0`**
-  * Configured `ufw` firewall (deny incoming, allow `22/80/443/6443`), `fail2ban`, **K3s v1.31.4** (with `--tls-san 158.158.117.141`), and **NGINX Ingress Controller**.
-* **One-Command Recreate:** `./infra/recreate.sh` runs Terraform → Ansible → Kubernetes (`dev`, `staging`, `prod`) → monitoring ConfigMaps.
+* **Fournisseur Cloud :** **Azure for Students** (région `spaincentral`, VM `Standard_D2s_v4` — 2 vCPU / 8 Go RAM).
+* **Terraform (`infra/terraform/`) :**
+  * **Modules réutilisables (`IaC-04`) :** `modules/network`, `modules/compute`, `modules/storage`.
+  * **État distant verrouillé (`IaC-05`) :** Azure Blob Storage (`ststridextf1450429064`, conteneur privé `tfstate`, TLS 1.2) — acquisition et libération automatiques du verrou (*lease*).
+  * **Ressources créées :** `14/14` (`rg-stridex-prod`, `vnet-stridex-prod`, `snet-stridex-prod`, `nsg-stridex-prod`, IP statique `158.158.117.141`, VM `vm-stridex-prod-k8s`, disque géré `20 Go`, compte de stockage privé `ststridexgjrv5k`).
+* **Ansible (`infra/ansible/playbook.yml`, `IaC-03`) :**
+  * Exécution idempotente : **`ok=12 changed=8 unreachable=0 failed=0`**.
+  * Configuration du pare-feu `ufw` (trafic entrant refusé par défaut, ports `22/80/443/6443` autorisés), `fail2ban`, **K3s v1.31.4** (avec `--tls-san 158.158.117.141`) et du contrôleur **NGINX Ingress**.
+* **Recréation en une seule commande :** `./infra/recreate.sh` enchaîne Terraform → Ansible → Kubernetes (`dev`, `staging`, `prod`) → ConfigMaps de supervision.
 
 ---
 
-## 6. Cloud & Kubernetes Deployment
+## 6. Conteneurs et déploiement Cloud (Kubernetes)
 
-### Container Hardening
-* **Backend (`backend/Dockerfile`):** Multi-stage `python:3.12-slim`, non-root user (`UID 10001`), healthcheck, no secrets baked in.
-* **Frontend (`frontend/Dockerfile`):** Multi-stage `node:22-alpine` → patched `alpine:3.24` with `apk upgrade --no-cache`, non-root user (`UID 101`), security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`).
+### Sécurisation des images Docker
+* **Backend (`backend/Dockerfile`) :** Image multi-stage `python:3.12-slim`, utilisateur non-root (`UID 10001`), *healthcheck* intégré, aucun secret embarqué.
+* **Frontend (`frontend/Dockerfile`) :** Image multi-stage `node:22-alpine` → `alpine:3.24` mise à jour via `apk upgrade --no-cache`, utilisateur non-root (`UID 101`), en-têtes de sécurité (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`).
 
-### 3 Isolated Namespaces (`stridex-dev`, `stridex-staging`, `stridex-prod`)
-* Each namespace contains:
-  * **Deployments & Services:** `postgres` (with `5Gi` PVC), `backend` (2 replicas), `frontend` (2 replicas)
-  * **ConfigMaps & Secrets:** Environment-specific config + strong random DB passwords injected at deploy time
-  * **Health Probes:** `/health` (liveness), `/ready` (DB readiness), `/healthz` (Nginx)
-  * **Autoscaling (HPA):** `backend-hpa` (`2..6` pods @ `70%` CPU), `frontend-hpa` (`2..5` pods @ `75%` CPU)
-  * **RBAC:** Least-privilege `stridex-app-sa` ServiceAccount (`automountServiceAccountToken: false`), `Role`, `RoleBinding`
-  * **NetworkPolicies:** `default-deny-ingress` + explicit allow rules (`ingress-nginx → frontend/backend`, `frontend → backend`, `backend → postgres`, `monitoring → backend`)
-  * **TLS Ready:** `k8s/cluster-issuer.yaml` configured for `cert-manager` + Let's Encrypt once bound to a custom domain.
+### Trois environnements isolés (`stridex-dev`, `stridex-staging`, `stridex-prod`)
+* **Ressources déployées dans chaque namespace :**
+  * **Deployments & Services :** `postgres` (PVC `5 Go`), `backend` (2 réplicas), `frontend` (2 réplicas).
+  * **ConfigMaps & Secrets :** Configuration par environnement + mots de passe PostgreSQL aléatoires forts injectés au déploiement.
+  * **Sondes de santé :** `/health` (*liveness*), `/ready` (*readiness* DB), `/healthz` (Nginx).
+  * **Autoscaling (HPA) :** `backend-hpa` (`2..6` pods à `70 %` CPU), `frontend-hpa` (`2..5` pods à `75 %` CPU).
+  * **RBAC :** Compte de service minimal `stridex-app-sa` (`automountServiceAccountToken: false`), `Role` en lecture seule, `RoleBinding`.
+  * **NetworkPolicies :** `default-deny-ingress` + flux explicitement autorisés (`ingress-nginx → frontend/backend`, `frontend → backend`, `backend → postgres`, `monitoring → backend`).
+  * **TLS prêt :** `k8s/cluster-issuer.yaml` configuré pour `cert-manager` et Let's Encrypt dès l'association d'un nom de domaine personnalisé.
 
-### Live Endpoints (HTTP `200 OK`)
+### URLs en direct (vérifiées en HTTP `200 OK`)
 
-| Service | URL | HTTP Status |
+| Service | URL | Statut HTTP |
 | :--- | :--- | :---: |
-| Production Storefront | `http://stridex.158.158.117.141.nip.io` | `200` |
-| Staging Storefront (*recette*) | `http://staging.158.158.117.141.nip.io` | `200` |
-| Dev Storefront | `http://dev.158.158.117.141.nip.io` | `200` |
+| Boutique Production | `http://stridex.158.158.117.141.nip.io` | `200` |
+| Boutique Recette (*staging*) | `http://staging.158.158.117.141.nip.io` | `200` |
+| Boutique Développement | `http://dev.158.158.117.141.nip.io` | `200` |
 | Grafana | `http://grafana.158.158.117.141.nip.io` | `200` |
 | Prometheus | `http://prometheus.158.158.117.141.nip.io` | `200` |
 | Alertmanager | `http://alertmanager.158.158.117.141.nip.io` | `200` |
 
 ---
 
-## 7. Monitoring, Centralized Logs & Alerting
+## 7. Monitoring, logs centralisés et alerting
 
-* **Prometheus:** All 4 scrape targets **`UP`** (`prometheus`, `stridex-backend-dev`, `stridex-backend-staging`, `stridex-backend-prod`), each reporting `stridex_catalog_products_total = 12`.
-* **Grafana:** Pre-provisioned **StrideX** dashboard (8 panels) with **Prometheus** and **Loki** datasources.
-* **Loki + Promtail:** Configured with CRI parser reading `/var/log/pods/stridex-*/*/*.log`. Confirmed labels ingested: `container`, `filename`, `job`, `level`, `namespace` (`stridex-dev`, `stridex-staging`, `stridex-prod`), `pod`, `service_name`, `stream`.
+* **Prometheus :** Les 4 cibles de collecte sont **`UP`** (`prometheus`, `stridex-backend-dev`, `stridex-backend-staging`, `stridex-backend-prod`), exposant chacune `stridex_catalog_products_total = 12`.
+* **Grafana :** Tableau de bord **StrideX** (8 panneaux) et sources de données **Prometheus** et **Loki** pré-provisionnés.
+* **Loki + Promtail :** Parseur CRI configuré sur `/var/log/pods/stridex-*/*/*.log`. Labels confirmés dans Loki : `container`, `filename`, `job`, `level`, `namespace` (`stridex-dev`, `stridex-staging`, `stridex-prod`), `pod`, `service_name`, `stream`.
 
-### Measured KPIs vs. PDF Targets
+### Indicateurs mesurés vs objectifs du cahier des charges
 
-| KPI | PDF Target | Measured Result |
+| Indicateur (KPI) | Cible PDF | Résultat mesuré |
 | :--- | :---: | :---: |
-| Availability | `>= 99.5%` | `100%` during verification (`2/2` replicas per service) |
-| Response Time | `< 300 ms` | **`54.8 ms – 70.3 ms`** warm (128 ms first request) |
-| Detection Time | `< 5 min` | **`81 seconds`** (`StrideXBackendDown` fired in Alertmanager) |
-| Rollback Time | `< 5 min` | **`72 seconds`** (`kubectl rollout undo`) |
+| Disponibilité | `>= 99,5 %` | `100 %` lors de la vérification (`2/2` réplicas) |
+| Temps de réponse | `< 300 ms` | **`54,8 ms – 70,3 ms`** à chaud (`128 ms` à froid) |
+| Délai de détection | `< 5 min` | **`81 secondes`** (`StrideXBackendDown` déclenchée) |
+| Temps de rollback | `< 5 min` | **`72 secondes`** (`kubectl rollout undo`) |
 
-### Tested Alerts (3 Verified in Alertmanager)
+### Alertes vérifiées (3 alertes actives dans Alertmanager)
 
-| Alert Rule | Severity | Verification Method | Result |
+| Règle d'alerte | Sévérité | Méthode de vérification | Résultat |
 | :--- | :---: | :--- | :---: |
-| `StrideXBackendDown` | `critical` | Live fault test: scaled `stridex-staging` backend to `0` replicas | Fired in **81 s** (`state=active` in Alertmanager, fingerprint `f84abec749cbf07f`), auto-restored to `2/2` |
-| `StrideXHighLatency` | `warning` | Rule loaded in Prometheus (`for: 120s`); synthetic test posted to Alertmanager `/api/v2/alerts` | Active & routed in Alertmanager |
-| `StrideXHighErrorRate` | `critical` | Rule loaded in Prometheus (`for: 120s`); synthetic test posted to Alertmanager `/api/v2/alerts` | Active & routed in Alertmanager |
+| `StrideXBackendDown` | `critical` | Test réel de panne : mise à `0` réplica du backend en `staging` | Déclenchée en **81 s** (`state=active` dans Alertmanager, fingerprint `f84abec749cbf07f`), puis restaurée à `2/2` |
+| `StrideXHighLatency` | `warning` | Règle chargée dans Prometheus (`for: 120s`) + test synthétique sur `/api/v2/alerts` | Active et routée dans Alertmanager |
+| `StrideXHighErrorRate` | `critical` | Règle chargée dans Prometheus (`for: 120s`) + test synthétique sur `/api/v2/alerts` | Active et routée dans Alertmanager |
 
-*(A 4th rule, `StrideXHighCPUUsage`, is also loaded and active in Prometheus. Email/Slack receiver config template is ready in `monitoring/alertmanager/alertmanager.yml`.)*
-
----
-
-## 8. DevSecOps Security
-
-* **Secret Detection (`Gitleaks`):** Runs on every push/PR; zero secrets committed.
-* **SAST (`Bandit` + `Ruff`):** Python static security analysis fails on medium/high issues; passing.
-* **Dependency & Image Scanning (`Trivy`):** Fails the pipeline on any `CRITICAL` CVE.
-  * **Proven in CI:** Run `52298905725` **blocked the frontend image push** due to CRITICAL CVEs in `nginx-unprivileged:1.27-alpine` (`brotli-libs`, `openssl`).
-  * **Remediation:** Upgraded to patched `alpine:3.24` with `apk upgrade --no-cache` and non-root `USER 101` — subsequent scans passed with **0 CRITICAL CVEs**.
-* **Runtime Hardening:** Non-root containers, read-only minimal RBAC, `default-deny-ingress` NetworkPolicies, NSG restricting SSH & K8s API (`22`, `6443`) to admin IP only, secrets stored outside Git (`stridex-secrets`, `KUBECONFIG_B64`).
+*(Une 4ᵉ règle, `StrideXHighCPUUsage`, est également chargée et active dans Prometheus. Le modèle de notification E-mail/Slack est prêt dans `monitoring/alertmanager/alertmanager.yml`.)*
 
 ---
 
-## 9. Cleanup & Future Improvements
+## 8. Sécurité (DevSecOps)
 
-* **Cost Management:** Run `terraform destroy -auto-approve` in `infra/terraform` after the defense to preserve remaining Azure for Students credit.
-* **Future Enhancements:** Bind a custom domain to activate live Let's Encrypt HTTPS certificates via `k8s/cluster-issuer.yaml`, connect a live SonarCloud token (`SONAR_ENABLED=true`), and plug Gmail SMTP / Slack webhook credentials into Alertmanager for live external paging.
+* **Détection de secrets (`Gitleaks`) :** Exécutée à chaque push et PR ; aucun secret commité dans l'historique.
+* **Analyse statique (`Bandit` + `Ruff`) :** Détecte les vulnérabilités et anomalies Python dès l'étape de sécurité.
+* **Scan de dépendances et d'images (`Trivy`) :** Fait échouer le pipeline en cas de vulnérabilité `CRITICAL`.
+  * **Preuve réelle en CI :** Le run `52298905725` a **bloqué la publication de l'image frontend** suite à des CVEs `CRITICAL` dans `nginx-unprivileged:1.27-alpine` (`brotli-libs`, `openssl`).
+  * **Correction appliquée :** Migration vers `alpine:3.24` mise à jour (`apk upgrade --no-cache`) avec utilisateur non-root `UID 101` — les scans suivants ont réussi avec **0 vulnérabilité `CRITICAL`**.
+* **Sécurité à l'exécution :** Conteneurs non-root, RBAC minimal, NetworkPolicies `default-deny-ingress`, NSG Azure limitant SSH (`22`) et API Kubernetes (`6443`) à l'IP d'administration, secrets externalisés (`stridex-secrets`, `KUBECONFIG_B64`).
+
+---
+
+## 9. Conclusion et perspectives
+
+Ce projet couvre l'ensemble des exigences du cahier des charges EMSI de bout en bout, avec des preuves concrètes vérifiées en environnement cloud réel (Azure + Kubernetes + CI/CD + DevSecOps + Observabilité).
+
+* **Gestion des coûts :** Après la soutenance, exécuter `terraform destroy -auto-approve` dans `infra/terraform` pour préserver le crédit Azure for Students.
+* **Améliorations futures :** Associer un nom de domaine personnalisé pour activer les certificats HTTPS Let's Encrypt via `k8s/cluster-issuer.yaml`, connecter un token SonarCloud (`SONAR_ENABLED=true`), et renseigner un webhook Slack ou SMTP Gmail dans Alertmanager pour l'envoi réel de notifications.
