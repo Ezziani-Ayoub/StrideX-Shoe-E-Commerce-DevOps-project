@@ -13,7 +13,7 @@ Use this outline for your PDF submission (*soutenance* & final report).
    - Explain the feedback loop from production monitoring back to backlog.
 4. **Git & CI/CD Pipeline (35% weight w/ IaC)**
    - Branching strategy (`main`, `develop`, `feature/*`) & screenshot of protected branches.
-   - Pipeline stages screenshot (`security → test → quality → build → scan → deploy_staging → deploy_prod → rollback`).
+   - Pipeline stages screenshot (`secret-detection → sast-and-quality → backend-test / frontend-build / iac-and-k8s-validate / trivy-deps → build-and-scan-images (GHCR) → deploy-staging / deploy-prod`).
    - Test coverage report (`pytest --cov`) and SonarQube Quality Gate screenshot.
    - Rollback demonstration (`< 5 min`).
 5. **Infrastructure as Code (Terraform + Ansible)**

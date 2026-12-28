@@ -1,0 +1,44 @@
+name: Production Rollback (CD-02)
+
+# CD-02: Rollback production in under 5 minutes
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Kubernetes namespace environment to roll back"
+        required: true
+        type: choice
+        options:
+          - prod
+          - staging
+        default: prod
+      revision:
+        description: "Target revision number (leave empty for previous revision)"
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  rollback:
+    name: Rollback Deployment
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment == 'prod' && 'production' || 'staging' }}
+    steps:
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+      - name: Roll back backend and frontend (< 5 min)
+        run: |
+          NS="stridex-${{ inputs.environment }}"
+          REV_FLAG=""
+          if [ -n "${{ inputs.revision }}" ]; then
+            REV_FLAG="--to-revision=${{ inputs.revision }}"
+          fi
+          kubectl -n "$NS" rollout undo deployment/backend $REV_FLAG
+          kubectl -n "$NS" rollout undo deployment/frontend $REV_FLAG
+          kubectl -n "$NS" rollout status deployment/backend --timeout=180s
+          kubectl -n "$NS" rollout status deployment/frontend --timeout=180s
+          kubectl -n "$NS" rollout history deployment/backend

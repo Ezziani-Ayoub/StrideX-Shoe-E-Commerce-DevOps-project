@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          image: registry.gitlab.com/your-username/shoe-store-devops/backend:latest
+          image: ghcr.io/ezziani-ayoub/stridex-shoe-e-commerce-devops-project/backend:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
