@@ -61,7 +61,7 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - name: Install dependencies
         working-directory: backend
-        run: pip install --no-cache-dir -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt
       - name: Run pytest with coverage gate (>= 80%)
         working-directory: backend
         run: pytest --cov=app --cov-report=xml:coverage.xml --cov-report=term-missing --cov-fail-under=80 --junitxml=junit.xml
@@ -114,6 +114,7 @@ jobs:
       - name: Validate Ansible playbook syntax
         run: |
           pip install --no-cache-dir ansible-core==2.18.3
+          ansible-galaxy collection install community.general
           ansible-playbook --syntax-check -i "localhost," infra/ansible/playbook.yml
 
   # CI-03: SonarQube code quality analysis (runs when SONAR_HOST_URL & SONAR_TOKEN secrets are configured)
@@ -141,15 +142,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Scan Python & Node dependencies
-        uses: aquasecurity/trivy-action@0.29.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+      - name: Scan Python & Node dependencies (fails on CRITICAL)
+        run: trivy fs --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 .
 
   # CI-04: Build, scan (Trivy), and push versioned Docker images to GHCR
   build-and-scan-images:
@@ -174,21 +170,14 @@ jobs:
           docker build -t "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}" ./backend
           docker build -t "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}" ./frontend
 
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+
       - name: Trivy scan backend image (fails on CRITICAL)
-        uses: aquasecurity/trivy-action@0.29.0
-        with:
-          image-ref: "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}"
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+        run: trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 "${{ steps.meta.outputs.backend }}:${{ steps.meta.outputs.short_sha }}"
 
       - name: Trivy scan frontend image (fails on CRITICAL)
-        uses: aquasecurity/trivy-action@0.29.0
-        with:
-          image-ref: "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}"
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+        run: trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 "${{ steps.meta.outputs.frontend }}:${{ steps.meta.outputs.short_sha }}"
 
       - name: Log in to GHCR
         if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
