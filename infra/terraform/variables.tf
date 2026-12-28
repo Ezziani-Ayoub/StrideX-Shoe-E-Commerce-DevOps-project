@@ -1,7 +1,7 @@
 variable "location" {
   description = "Azure region for provisioning"
   type        = string
-  default     = "francecentral"
+  default     = "spaincentral"
 }
 
 variable "environment" {
@@ -23,9 +23,9 @@ variable "subnet_cidr" {
 }
 
 variable "vm_size" {
-  description = "Azure VM size (Standard_B2s = 2 vCPU / 4 GB RAM, fits K3s + monitoring)"
+  description = "Azure VM size (Standard_D2s_v4 = 2 vCPU / 8 GB RAM, fits K3s + monitoring)"
   type        = string
-  default     = "Standard_B2s"
+  default     = "Standard_D2s_v4"
 }
 
 variable "admin_username" {
