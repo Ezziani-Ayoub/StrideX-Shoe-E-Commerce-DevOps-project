@@ -17,7 +17,7 @@ Use this outline for your PDF submission (*soutenance* & final report).
    - Test coverage report (`pytest --cov`) and SonarQube Quality Gate screenshot.
    - Rollback demonstration (`< 5 min`).
 5. **Infrastructure as Code (Terraform + Ansible)**
-   - Reusable Terraform modules (`network`, `compute`, `storage`) and locked S3/DynamoDB remote state.
+   - Reusable Terraform modules (`network`, `compute`, `storage`) and locked Azure Blob remote state.
    - Idempotent Ansible playbook & `infra/recreate.sh` single-command proof.
 6. **Cloud & Kubernetes (30% weight w/ Monitoring)**
    - Docker multi-stage non-root images and sizes.

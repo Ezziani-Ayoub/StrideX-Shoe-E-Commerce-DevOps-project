@@ -8,7 +8,7 @@ flowchart LR
     CI --> REG["GHCR\nVersioned Docker Images\n(non-root)"]
     REG --> CD["CD Pipeline\nAuto: staging\nManual gate: prod\nRollback < 5 min"]
     CD --> K8S["Kubernetes (K3s)\nstridex-dev / staging / prod\nHPA + Ingress + TLS + RBAC\n+ NetworkPolicies"]
-    IAC["Terraform + Ansible\nVPC, VM, EBS, S3\nRemote Locked State"] -.-> K8S
+    IAC["Terraform + Ansible\nAzure VNet, VM, Disk, Storage\nRemote Locked State (Blob)"] -.-> K8S
     K8S --> MON["Monitoring & Logs\nPrometheus + Grafana\nLoki + Alertmanager"]
     MON -.->|Feedback loop| DEV
 ```

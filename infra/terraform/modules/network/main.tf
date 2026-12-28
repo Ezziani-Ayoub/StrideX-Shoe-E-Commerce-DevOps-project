@@ -1,89 +1,108 @@
 variable "name_prefix" { type = string }
-variable "vpc_cidr" { type = string }
+variable "location" { type = string }
+variable "resource_group_name" { type = string }
+variable "vnet_cidr" { type = string }
 variable "subnet_cidr" { type = string }
 variable "allowed_ssh_cidr" { type = string }
+variable "tags" { type = map(string) }
 
-resource "aws_vpc" "main" {
-  cidr_block           = var.vpc_cidr
-  enable_dns_hostnames = true
-  enable_dns_support   = true
-  tags                 = { Name = "${var.name_prefix}-vpc" }
+resource "azurerm_virtual_network" "main" {
+  name                = "vnet-${var.name_prefix}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  address_space       = [var.vnet_cidr]
+  tags                = var.tags
 }
 
-resource "aws_internet_gateway" "igw" {
-  vpc_id = aws_vpc.main.id
-  tags   = { Name = "${var.name_prefix}-igw" }
+resource "azurerm_subnet" "public" {
+  name                 = "snet-${var.name_prefix}"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = azurerm_virtual_network.main.name
+  address_prefixes     = [var.subnet_cidr]
 }
 
-resource "aws_subnet" "public" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = var.subnet_cidr
-  map_public_ip_on_launch = true
-  tags                    = { Name = "${var.name_prefix}-public-subnet" }
+resource "azurerm_public_ip" "k8s" {
+  name                = "pip-${var.name_prefix}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  tags                = var.tags
 }
 
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.main.id
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.igw.id
+resource "azurerm_network_security_group" "k8s" {
+  name                = "nsg-${var.name_prefix}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
+
+  security_rule {
+    name                       = "AllowSSH"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22"
+    source_address_prefix      = var.allowed_ssh_cidr
+    destination_address_prefix = "*"
   }
-  tags = { Name = "${var.name_prefix}-public-rt" }
+
+  security_rule {
+    name                       = "AllowHTTP"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "AllowHTTPS"
+    priority                   = 120
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "443"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "AllowK8sAPI"
+    priority                   = 130
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "6443"
+    source_address_prefix      = var.allowed_ssh_cidr
+    destination_address_prefix = "*"
+  }
 }
 
-resource "aws_route_table_association" "public" {
-  subnet_id      = aws_subnet.public.id
-  route_table_id = aws_route_table.public.id
+resource "azurerm_network_interface" "k8s" {
+  name                = "nic-${var.name_prefix}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
+
+  ip_configuration {
+    name                          = "internal"
+    subnet_id                     = azurerm_subnet.public.id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.k8s.id
+  }
 }
 
-resource "aws_security_group" "k8s" {
-  name        = "${var.name_prefix}-k8s-sg"
-  description = "Security group for StrideX Kubernetes node"
-  vpc_id      = aws_vpc.main.id
-
-  ingress {
-    description = "SSH access"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.allowed_ssh_cidr]
-  }
-
-  ingress {
-    description = "HTTP Ingress"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTPS Ingress (TLS)"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "Kubernetes API"
-    from_port   = 6443
-    to_port     = 6443
-    protocol    = "tcp"
-    cidr_blocks = [var.allowed_ssh_cidr]
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = { Name = "${var.name_prefix}-k8s-sg" }
+resource "azurerm_network_interface_security_group_association" "k8s" {
+  network_interface_id      = azurerm_network_interface.k8s.id
+  network_security_group_id = azurerm_network_security_group.k8s.id
 }
 
-output "vpc_id" { value = aws_vpc.main.id }
-output "subnet_id" { value = aws_subnet.public.id }
-output "security_group_id" { value = aws_security_group.k8s.id }
-output "availability_zone" { value = aws_subnet.public.availability_zone }
+output "nic_id" { value = azurerm_network_interface.k8s.id }
+output "public_ip" { value = azurerm_public_ip.k8s.ip_address }

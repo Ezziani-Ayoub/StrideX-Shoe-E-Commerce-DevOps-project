@@ -11,7 +11,7 @@ EMSI DevOps Project (*CI/CD, IaC, Cloud & Monitoring*) — built strictly accord
 | **Quality & Security** | **SonarQube**, **Gitleaks** (secret detection), **Trivy** (dependency & image scan) |
 | **Containers** | **Docker** (multi-stage, non-root, no baked-in secrets) |
 | **IaC** | **Terraform** (provisioning, remote locked state) + **Ansible** (idempotent host config) |
-| **Cloud & Orchestration** | **AWS / Azure / GCP** (free tier) + **Kubernetes** (`dev`, `staging`, `prod`) |
+| **Cloud & Orchestration** | **Azure for Students** + **Kubernetes (K3s)** (`dev`, `staging`, `prod`) |
 | **Monitoring & Logs** | **Prometheus** + **Grafana** + **Alertmanager** + **Loki** |
 
 ## Repository Structure
