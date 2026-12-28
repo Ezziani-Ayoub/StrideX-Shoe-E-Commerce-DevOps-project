@@ -2,34 +2,25 @@ terraform {
   required_version = ">= 1.7.0"
 
   required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.80"
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
     }
     local = {
       source  = "hashicorp/local"
       version = "~> 2.5"
     }
-  }
-
-  # IaC-05: Remote state with locking (S3 + DynamoDB)
-  backend "s3" {
-    bucket         = "stridex-terraform-state"
-    key            = "prod/terraform.tfstate"
-    region         = "eu-west-1"
-    dynamodb_table = "stridex-terraform-locks"
-    encrypt        = true
-  }
-}
-
-provider "aws" {
-  region = var.aws_region
-
-  default_tags {
-    tags = {
-      Project     = "stridex-shoe-store"
-      Environment = var.environment
-      ManagedBy   = "terraform"
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
     }
   }
+
+  # IaC-05: Remote locked state on Azure Blob Storage (lease-based locking)
+  # Pass values via: terraform init -backend-config=backend.hcl
+  backend "azurerm" {}
+}
+
+provider "azurerm" {
+  features {}
 }

@@ -1,38 +1,39 @@
 variable "name_prefix" { type = string }
+variable "location" { type = string }
+variable "resource_group_name" { type = string }
+variable "tags" { type = map(string) }
 
-data "aws_availability_zones" "available" {
-  state = "available"
+resource "random_string" "suffix" {
+  length  = 6
+  special = false
+  upper   = false
 }
 
-resource "aws_ebs_volume" "data" {
-  availability_zone = data.aws_availability_zones.available.names[0]
-  size              = 20
-  type              = "gp3"
-  encrypted         = true
-  tags              = { Name = "${var.name_prefix}-data-volume" }
+resource "azurerm_storage_account" "backups" {
+  name                     = "ststridex${random_string.suffix.result}"
+  resource_group_name      = var.resource_group_name
+  location                 = var.location
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+  min_tls_version          = "TLS1_2"
+  tags                     = var.tags
 }
 
-resource "aws_s3_bucket" "backups" {
-  bucket_prefix = "${var.name_prefix}-backups-"
-  force_destroy = true
+resource "azurerm_storage_container" "backups" {
+  name                  = "backups"
+  storage_account_id    = azurerm_storage_account.backups.id
+  container_access_type = "private"
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
-  bucket = aws_s3_bucket.backups.id
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
+resource "azurerm_managed_disk" "data" {
+  name                 = "disk-${var.name_prefix}-data"
+  location             = var.location
+  resource_group_name  = var.resource_group_name
+  storage_account_type = "Standard_LRS"
+  create_option        = "Empty"
+  disk_size_gb         = 20
+  tags                 = var.tags
 }
 
-resource "aws_s3_bucket_public_access_block" "backups" {
-  bucket                  = aws_s3_bucket.backups.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-output "ebs_volume_id" { value = aws_ebs_volume.data.id }
-output "bucket_name" { value = aws_s3_bucket.backups.bucket }
+output "storage_account_name" { value = azurerm_storage_account.backups.name }
+output "data_disk_id" { value = azurerm_managed_disk.data.id }

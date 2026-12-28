@@ -1,7 +1,7 @@
-variable "aws_region" {
-  description = "AWS region for provisioning"
+variable "location" {
+  description = "Azure region for provisioning"
   type        = string
-  default     = "eu-west-1"
+  default     = "francecentral"
 }
 
 variable "environment" {
@@ -10,8 +10,8 @@ variable "environment" {
   default     = "prod"
 }
 
-variable "vpc_cidr" {
-  description = "CIDR block for the VPC"
+variable "vnet_cidr" {
+  description = "CIDR block for the Virtual Network"
   type        = string
   default     = "10.0.0.0/16"
 }
@@ -22,10 +22,16 @@ variable "subnet_cidr" {
   default     = "10.0.1.0/24"
 }
 
-variable "instance_type" {
-  description = "EC2 instance type (t3.medium recommended for K3s + monitoring, t3.micro for minimal demo)"
+variable "vm_size" {
+  description = "Azure VM size (Standard_B2s = 2 vCPU / 4 GB RAM, fits K3s + monitoring)"
   type        = string
-  default     = "t3.small"
+  default     = "Standard_B2s"
+}
+
+variable "admin_username" {
+  description = "Linux SSH admin username"
+  type        = string
+  default     = "azureuser"
 }
 
 variable "ssh_public_key_path" {
@@ -35,7 +41,7 @@ variable "ssh_public_key_path" {
 }
 
 variable "allowed_ssh_cidr" {
-  description = "IP CIDR allowed to SSH into the server (restrict in production)"
+  description = "IP CIDR allowed to SSH and reach K8s API (restrict to YOUR_IP/32)"
   type        = string
   default     = "0.0.0.0/0"
 }
