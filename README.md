@@ -49,7 +49,7 @@ StrideX-Shoe-E-Commerce-DevOps-project/
 - **CI-03** : Analyse qualité du code (**SonarQube** avec Quality Gate, **Ruff** et **Bandit** à chaque exécution).
 - **CI-04** : Construction et publication des images Docker versionnées vers **GHCR**.
 - **CD-01** : Déploiement automatique en `staging` (*recette*), validation manuelle obligatoire pour `production`.
-- **CD-02** : Retour arrière (*rollback*) en moins de 5 minutes (`kubectl rollout undo` — **72 secondes mesurées**).
+- **CD-02** : Retour arrière (*rollback*) en moins de 5 minutes (`kubectl rollout undo` — **40 secondes mesurées** avec le workflow GitHub Actions).
 - **IaC-01..05** : Provisionnement Terraform modulaire + configuration Ansible idempotente + état distant verrouillé (Azure Blob).
 - **Cloud** : Images Docker non-root, Kubernetes (Deployments, Services, Ingress, ConfigMaps, Secrets, HPA, sondes de santé), 3 environnements isolés.
 - **Monitoring** : Métriques Prometheus, logs centralisés Loki/Promtail, règles Alertmanager (**4 règles testées** automatiquement en CI avec `promtool`), KPIs (`99,5 %` disponibilité, `< 300 ms` temps de réponse, `< 5 min` délai de détection).
@@ -57,9 +57,9 @@ StrideX-Shoe-E-Commerce-DevOps-project/
 
 ## Liens en direct (Azure — `spaincentral`)
 
-- **Boutique Production :** `http://stridex.158.158.117.141.nip.io`
-- **Boutique Recette (*staging*) :** `http://staging.158.158.117.141.nip.io`
-- **Boutique Développement :** `http://dev.158.158.117.141.nip.io`
-- **Grafana :** `http://grafana.158.158.117.141.nip.io`
-- **Prometheus :** `http://prometheus.158.158.117.141.nip.io/targets`
-- **Alertmanager :** `http://alertmanager.158.158.117.141.nip.io`
+- **Boutique Production :** `https://stridex.158.158.117.141.nip.io`
+- **Boutique Recette (*staging*) :** `https://staging.158.158.117.141.nip.io`
+- **Boutique Développement :** `https://dev.158.158.117.141.nip.io`
+- **Grafana :** `https://grafana.158.158.117.141.nip.io`
+- **Prometheus :** `https://prometheus.158.158.117.141.nip.io/targets`
+- **Alertmanager :** `https://alertmanager.158.158.117.141.nip.io`
