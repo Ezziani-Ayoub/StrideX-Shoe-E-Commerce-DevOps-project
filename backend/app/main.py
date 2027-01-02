@@ -1,8 +1,9 @@
 import logging
+import secrets
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import inspect, or_, text
@@ -70,27 +71,35 @@ app.add_middleware(
 @app.middleware("http")
 async def observe_requests(request: Request, call_next):
     start = time.perf_counter()
-    response = await call_next(request)
-    duration = time.perf_counter() - start
-    endpoint = request.url.path
-    if endpoint not in ("/metrics", "/health", "/ready"):
-        REQUEST_COUNT.labels(
-            method=request.method,
-            endpoint=endpoint,
-            status=str(response.status_code),
-        ).inc()
-        REQUEST_LATENCY.labels(method=request.method, endpoint=endpoint).observe(duration)
-        logger.info(
-            "http_request",
-            extra={
-                "method": request.method,
-                "path": endpoint,
-                "status_code": response.status_code,
-                "duration_ms": round(duration * 1000, 2),
-                "client_ip": request.client.host if request.client else "unknown",
-            },
-        )
-    return response
+    # An unhandled exception never yields a response here: it must still count as a 500,
+    # otherwise the StrideXHighErrorRate alert would stay blind to crashes.
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        duration = time.perf_counter() - start
+        path = request.url.path
+        if path not in ("/metrics", "/health", "/ready"):
+            # Label with the route template (/api/products/{product_id}), not the raw URL,
+            # to keep the number of Prometheus time series bounded.
+            endpoint = getattr(request.scope.get("route"), "path", "unmatched")
+            REQUEST_COUNT.labels(
+                method=request.method, endpoint=endpoint, status=str(status_code)
+            ).inc()
+            REQUEST_LATENCY.labels(method=request.method, endpoint=endpoint).observe(duration)
+            logger.log(
+                logging.ERROR if status_code >= 500 else logging.INFO,
+                "http_request",
+                extra={
+                    "method": request.method,
+                    "path": path,
+                    "status_code": status_code,
+                    "duration_ms": round(duration * 1000, 2),
+                    "client_ip": request.client.host if request.client else "unknown",
+                },
+            )
 
 
 @app.get("/health", tags=["observability"])
@@ -224,7 +233,19 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
     return order
 
 
-@app.get("/api/orders", response_model=list[OrderOut], tags=["orders"])
+def require_admin(x_admin_token: str = Header(default="")) -> None:
+    """Orders hold personal data (name, phone, address): never expose them anonymously."""
+    expected = settings.admin_token
+    if not expected or not secrets.compare_digest(x_admin_token.encode(), expected.encode()):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Accès refusé")
+
+
+@app.get(
+    "/api/orders",
+    response_model=list[OrderOut],
+    tags=["orders"],
+    dependencies=[Depends(require_admin)],
+)
 def list_orders(db: Session = Depends(get_db)):
     return (
         db.query(Order)
