@@ -89,7 +89,7 @@ kubectl -n stridex-prod rollout status deployment/backend --timeout=180s
 ## 5. Monitoring, logs et test des 3 alertes
 
 0. Déployer la pile : copier `monitoring/alertmanager/alertmanager.env.example` vers `alertmanager.env`, renseigner Slack et/ou Gmail, puis lancer `./monitoring/deploy.sh`. Le script affiche comment lire les mots de passe Grafana et Prometheus/Alertmanager.
-1. Ouvrir Grafana (`http://grafana.158.158.117.141.nip.io`) — le tableau de bord **StrideX** ainsi que les sources **Prometheus** et **Loki** sont pré-configurés.
+1. Ouvrir Grafana (`https://grafana.158.158.117.141.nip.io`) — le tableau de bord **StrideX** ainsi que les sources **Prometheus** et **Loki** sont pré-configurés.
 2. Tester la notification : `kubectl -n monitoring exec deploy/alertmanager -- amtool alert add TestNotification severity=warning env=demo --alertmanager.url=http://localhost:9093`
 3. **Tester les 3 alertes pour la démonstration :**
    - **Alerte 1 (`StrideXBackendDown`) :** `kubectl -n stridex-staging scale deployment/backend --replicas=0` → se déclenche en ~1 min (`firing`), puis restaurer avec `--replicas=2`.
