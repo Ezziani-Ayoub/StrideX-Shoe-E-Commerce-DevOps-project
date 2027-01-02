@@ -34,5 +34,5 @@ flowchart TB
 | :--- | :---: | :--- |
 | Disponibilité | `>= 99,5 %` | `StrideXBackendDown` (`for: 1m`) |
 | Temps de réponse (p95) | `< 300 ms` | `StrideXHighLatency` (`for: 2m`) |
-| Délai de détection | `< 5 min` | Fenêtres `for` de `1m` à `3m` + scrape `15s` |
+| Délai de détection | `< 5 min` | Fenêtres `for` de `1m` à `3m` + scrape `15s` (testé par `promtool`) |
 | Taux d'erreurs 5xx | `< 5 %` | `StrideXHighErrorRate` (`for: 2m`) |

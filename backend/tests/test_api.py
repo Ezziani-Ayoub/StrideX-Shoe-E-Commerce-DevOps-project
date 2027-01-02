@@ -5,7 +5,8 @@ os.environ["DATABASE_URL"] = "sqlite:///./test_stridex.db"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.database import Base, engine  # noqa: E402
+from app.config import settings  # noqa: E402
+from app.database import Base, engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -102,7 +103,7 @@ def test_get_product_detail_and_404(client: TestClient):
     assert missing.status_code == 404
 
 
-def test_create_and_list_orders_with_phone(client: TestClient):
+def test_create_and_list_orders_with_phone(client: TestClient, monkeypatch):
     product_before = client.get("/api/products/1").json()
     initial_stock = product_before["stock"]
 
@@ -124,7 +125,11 @@ def test_create_and_list_orders_with_phone(client: TestClient):
     product_after = client.get("/api/products/1").json()
     assert product_after["stock"] == initial_stock - 2
 
-    orders_res = client.get("/api/orders")
+    # Personal data must not be readable without the admin token
+    assert client.get("/api/orders").status_code == 401
+    monkeypatch.setattr(settings, "admin_token", "test-admin")
+    assert client.get("/api/orders").status_code == 401
+    orders_res = client.get("/api/orders", headers={"X-Admin-Token": "test-admin"})
     assert orders_res.status_code == 200
     assert len(orders_res.json()) >= 1
 
@@ -165,3 +170,25 @@ def test_order_validation_errors(client: TestClient):
         },
     )
     assert bad_phone.status_code == 422
+
+
+def test_unhandled_errors_are_counted_as_500(client: TestClient):
+    def broken_db():
+        raise RuntimeError("database exploded")
+
+    app.dependency_overrides[get_db] = broken_db
+    try:
+        quiet = TestClient(app, raise_server_exceptions=False)
+        assert quiet.get("/api/categories").status_code == 500
+    finally:
+        app.dependency_overrides.clear()
+
+    metrics = client.get("/metrics").text
+    assert 'http_requests_total{endpoint="/api/categories",method="GET",status="500"}' in metrics
+
+
+def test_metrics_use_route_template(client: TestClient):
+    client.get("/api/products/1")
+    metrics = client.get("/metrics").text
+    assert 'endpoint="/api/products/{product_id}"' in metrics
+    assert 'endpoint="/api/products/1"' not in metrics

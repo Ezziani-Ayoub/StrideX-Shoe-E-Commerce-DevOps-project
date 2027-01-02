@@ -2,68 +2,162 @@
   "title": "StrideX Shoe Store — SLO & API Overview",
   "uid": "stridex-overview",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "panels": [
     {
       "id": 1,
       "type": "stat",
-      "title": "Backend Availability (Target ≥ 99.5%)",
-      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "title": "Backend Availability 24h (Target ≥ 99.5%)",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
       "targets": [
-        { "expr": "avg(up{job=~\"stridex-backend-.*\"}) * 100", "refId": "A" }
+        {
+          "expr": "avg(avg_over_time(up{job=~\"stridex-backend-.*\"}[24h])) * 100",
+          "refId": "A"
+        }
       ],
-      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 2 } }
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 99.5
+              }
+            ]
+          }
+        }
+      }
     },
     {
       "id": 2,
       "type": "stat",
       "title": "p95 Latency (Target < 300 ms)",
-      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
           "refId": "A"
         }
       ],
-      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 1 } }
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          }
+        }
+      }
     },
     {
       "id": 3,
       "type": "stat",
       "title": "5xx Error Rate",
-      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
       "targets": [
         {
-          "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) * 100",
+          "expr": "((sum(rate(http_requests_total{status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) * 100",
           "refId": "A"
         }
       ],
-      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 2 } }
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        }
+      }
     },
     {
       "id": 4,
       "type": "stat",
       "title": "Total Orders Created",
-      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
       "targets": [
-        { "expr": "sum(stridex_orders_created_total) or vector(0)", "refId": "A" }
+        {
+          "expr": "sum(stridex_orders_created_total) or vector(0)",
+          "refId": "A"
+        }
       ]
     },
     {
       "id": 5,
       "type": "timeseries",
       "title": "Request Rate (req/s)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
       "targets": [
-        { "expr": "sum(rate(http_requests_total[1m])) by (endpoint)", "legendFormat": "{{endpoint}}", "refId": "A" }
+        {
+          "expr": "sum(rate(http_requests_total[1m])) by (endpoint)",
+          "legendFormat": "{{endpoint}}",
+          "refId": "A"
+        }
       ]
     },
     {
       "id": 6,
       "type": "timeseries",
       "title": "Response Latency p95 (seconds)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, endpoint))",
@@ -76,19 +170,62 @@
       "id": 7,
       "type": "timeseries",
       "title": "Process Memory (MB)",
-      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 13 },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
       "targets": [
-        { "expr": "process_resident_memory_bytes{job=~\"stridex-backend-.*\"} / 1024 / 1024", "legendFormat": "{{env}}", "refId": "A" }
+        {
+          "expr": "process_resident_memory_bytes{job=~\"stridex-backend-.*\"} / 1024 / 1024",
+          "legendFormat": "{{env}} / {{pod}}",
+          "refId": "A"
+        }
       ]
     },
     {
       "id": 8,
       "type": "timeseries",
       "title": "Process CPU Usage (cores)",
-      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 13 },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
       "targets": [
-        { "expr": "rate(process_cpu_seconds_total{job=~\"stridex-backend-.*\"}[5m])", "legendFormat": "{{env}}", "refId": "A" }
+        {
+          "expr": "rate(process_cpu_seconds_total{job=~\"stridex-backend-.*\"}[5m])",
+          "legendFormat": "{{env}} / {{pod}}",
+          "refId": "A"
+        }
       ]
+    },
+    {
+      "id": 9,
+      "type": "logs",
+      "title": "Application logs (Loki)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "targets": [
+        {
+          "expr": "{job=\"stridex-pods\", container=\"backend\"}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true
+      }
     }
   ]
 }

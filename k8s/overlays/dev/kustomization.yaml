@@ -26,14 +26,14 @@ patches:
         value: DEBUG
       - op: replace
         path: /data/CORS_ORIGINS
-        value: https://dev.stridex.example.com
+        value: https://dev.example.com
   - target:
       kind: Ingress
       name: stridex-ingress
     patch: |-
       - op: replace
         path: /spec/tls/0/hosts/0
-        value: dev.stridex.example.com
+        value: dev.example.com
       - op: replace
         path: /spec/rules/0/host
-        value: dev.stridex.example.com
+        value: dev.example.com

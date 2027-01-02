@@ -23,14 +23,14 @@ patches:
         value: staging
       - op: replace
         path: /data/CORS_ORIGINS
-        value: https://staging.stridex.example.com
+        value: https://staging.example.com
   - target:
       kind: Ingress
       name: stridex-ingress
     patch: |-
       - op: replace
         path: /spec/tls/0/hosts/0
-        value: staging.stridex.example.com
+        value: staging.example.com
       - op: replace
         path: /spec/rules/0/host
-        value: staging.stridex.example.com
+        value: staging.example.com

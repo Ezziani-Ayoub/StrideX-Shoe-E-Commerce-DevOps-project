@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./stridex.db"
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
     log_level: str = "INFO"
+    # Required in the X-Admin-Token header to list orders; empty = listing disabled
+    admin_token: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

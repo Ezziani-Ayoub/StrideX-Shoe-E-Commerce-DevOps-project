@@ -26,19 +26,22 @@ jobs:
       name: ${{ inputs.environment == 'prod' && 'production' || 'staging' }}
     steps:
       - name: Configure kubeconfig
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
         run: |
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
       - name: Roll back backend and frontend (< 5 min)
+        env:
+          NS: stridex-${{ inputs.environment }}
+          REVISION: ${{ inputs.revision }}
         run: |
-          NS="stridex-${{ inputs.environment }}"
-          REV_FLAG=""
-          if [ -n "${{ inputs.revision }}" ]; then
-            REV_FLAG="--to-revision=${{ inputs.revision }}"
-          fi
-          kubectl -n "$NS" rollout undo deployment/backend $REV_FLAG
-          kubectl -n "$NS" rollout undo deployment/frontend $REV_FLAG
-          kubectl -n "$NS" rollout status deployment/backend --timeout=180s
-          kubectl -n "$NS" rollout status deployment/frontend --timeout=180s
-          kubectl -n "$NS" rollout history deployment/backend
+          # Revision 0 means "the previous one"
+          for app in backend frontend; do
+            kubectl -n "$NS" rollout undo "deployment/$app" --to-revision="${REVISION:-0}"
+          done
+          for app in backend frontend; do
+            kubectl -n "$NS" rollout status "deployment/$app" --timeout=120s
+            kubectl -n "$NS" rollout history "deployment/$app"
+          done
