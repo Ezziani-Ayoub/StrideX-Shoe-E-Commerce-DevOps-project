@@ -42,7 +42,7 @@ fi
 kubectl kustomize "$OVERLAY" \
   | sed "${TLS_FILTER[@]}" \
       -e "s|example\.com|${BASE_DOMAIN}|g" \
-      -e "s|\(image: ghcr\.io/.*/\(backend\|frontend\)\):latest|\1:${TAG}|" \
+      -e "s#\(image: ghcr\.io/.*/\(backend\|frontend\)\):latest#\1:${TAG}#" \
   | kubectl apply -f -
 
 kubectl -n "$NS" rollout status deployment/postgres --timeout=180s
