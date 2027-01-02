@@ -10,12 +10,6 @@ on:
 permissions:
   contents: read
   packages: write
-  security-events: write
-
-env:
-  REGISTRY: ghcr.io
-  BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stridex-shoe-e-commerce-devops-project/backend
-  FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stridex-shoe-e-commerce-devops-project/frontend
 
 jobs:
   # Security (Code): Secret detection in commits
@@ -84,10 +78,12 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install & build
+      - name: Install, type-check, unit tests & build
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
           npm run build
 
   # Validate IaC & Kubernetes manifests
@@ -111,6 +107,14 @@ jobs:
           kubectl kustomize k8s/overlays/dev > /dev/null
           kubectl kustomize k8s/overlays/staging > /dev/null
           kubectl kustomize k8s/overlays/prod > /dev/null
+          kubectl kustomize monitoring > /dev/null
+      - name: Lint shell scripts
+        run: shellcheck infra/recreate.sh k8s/deploy.sh monitoring/deploy.sh
+      - name: Check Prometheus config and unit-test the alert rules
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus \
+            --entrypoint sh prom/prometheus:v3.2.1 -c \
+            "promtool check config prometheus.yml && promtool test rules alert-rules.test.yml"
       - name: Validate Ansible playbook syntax
         run: |
           pip install --no-cache-dir ansible==11.3.0
@@ -130,7 +134,11 @@ jobs:
         with:
           name: backend-coverage
           path: backend
-      - uses: sonarsource/sonarqube-scan-action@v4
+      - uses: sonarsource/sonarqube-scan-action@v5
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'stridex-shoe-store' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -204,25 +212,24 @@ jobs:
     needs: [build-and-scan-images]
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
+    concurrency: deploy-staging
     environment:
       name: staging
-      url: https://staging.stridex.example.com
+      url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure kubeconfig
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
         run: |
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
       - name: Deploy versioned images to stridex-staging
-        run: |
-          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          TAG="${{ needs.build-and-scan-images.outputs.image_tag }}"
-          kubectl apply -k k8s/overlays/staging
-          kubectl -n stridex-staging set image deployment/backend backend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend:${TAG}"
-          kubectl -n stridex-staging set image deployment/frontend frontend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend:${TAG}"
-          kubectl -n stridex-staging rollout status deployment/backend --timeout=180s
-          kubectl -n stridex-staging rollout status deployment/frontend --timeout=180s
+        id: deploy
+        run: bash k8s/deploy.sh staging "${{ needs.build-and-scan-images.outputs.image_tag }}"
+      - name: Smoke test
+        run: curl -fsSLk --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "${{ steps.deploy.outputs.url }}/api/categories"
 
   # CD-01: Manual approval gate for production on main
   deploy-prod:
@@ -230,22 +237,21 @@ jobs:
     needs: [build-and-scan-images]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
+    concurrency: deploy-prod
     environment:
       name: production
-      url: https://stridex.example.com
+      url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure kubeconfig
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
         run: |
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
       - name: Deploy versioned images to stridex-prod
-        run: |
-          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          TAG="${{ needs.build-and-scan-images.outputs.image_tag }}"
-          kubectl apply -k k8s/overlays/prod
-          kubectl -n stridex-prod set image deployment/backend backend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend:${TAG}"
-          kubectl -n stridex-prod set image deployment/frontend frontend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend:${TAG}"
-          kubectl -n stridex-prod rollout status deployment/backend --timeout=180s
-          kubectl -n stridex-prod rollout status deployment/frontend --timeout=180s
+        id: deploy
+        run: bash k8s/deploy.sh prod "${{ needs.build-and-scan-images.outputs.image_tag }}"
+      - name: Smoke test
+        run: curl -fsSLk --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "${{ steps.deploy.outputs.url }}/api/categories"
