@@ -153,7 +153,9 @@ export default function App() {
         gender: selectedGender,
         search,
         sort,
-      }).then(setProducts);
+      })
+        .then(setProducts)
+        .catch(() => setError('Impossible de charger les produits.'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Échec de la commande.');
     } finally {
@@ -417,6 +419,7 @@ export default function App() {
               {products.map((product, index) => (
                 <article
                   key={product.id}
+                  role="button"
                   tabIndex={0}
                   onClick={() => openProduct(product)}
                   onKeyDown={(e) => e.key === 'Enter' && openProduct(product)}
@@ -607,11 +610,12 @@ export default function App() {
               ) : checkoutOpen ? (
                 <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label htmlFor="customer-name" className="block text-xs font-semibold text-gray-600 mb-1">
                       Nom complet
                     </label>
                     <input
                       required
+                      id="customer-name"
                       minLength={2}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
@@ -620,13 +624,14 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label htmlFor="customer-phone" className="block text-xs font-semibold text-gray-600 mb-1">
                       Numéro de téléphone *
                     </label>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         required
+                        id="customer-phone"
                         type="tel"
                         minLength={8}
                         value={customerPhone}
@@ -640,11 +645,12 @@ export default function App() {
                     </p>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label htmlFor="customer-email" className="block text-xs font-semibold text-gray-600 mb-1">
                       Adresse e-mail
                     </label>
                     <input
                       required
+                      id="customer-email"
                       type="email"
                       value={customerEmail}
                       onChange={(e) => setCustomerEmail(e.target.value)}
@@ -653,11 +659,12 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">
+                    <label htmlFor="shipping-address" className="block text-xs font-semibold text-gray-600 mb-1">
                       Adresse de livraison
                     </label>
                     <textarea
                       required
+                      id="shipping-address"
                       minLength={5}
                       rows={3}
                       value={shippingAddress}
