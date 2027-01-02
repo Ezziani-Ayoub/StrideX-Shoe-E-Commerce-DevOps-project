@@ -120,12 +120,18 @@ jobs:
           pip install --no-cache-dir ansible==11.3.0
           ansible-playbook --syntax-check -i "localhost," infra/ansible/playbook.yml
 
-  # CI-03: SonarQube code quality analysis (runs when SONAR_HOST_URL & SONAR_TOKEN secrets are configured)
+  # CI-03: SonarQube analysis. The server runs inside the job, so no external account is needed
   sonarqube:
     name: SonarQube Quality Gate
     needs: [backend-test]
     runs-on: ubuntu-latest
-    if: ${{ vars.SONAR_ENABLED == 'true' }}
+    services:
+      sonarqube:
+        image: sonarqube:community
+        env:
+          SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+        ports:
+          - 9000:9000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,14 +140,27 @@ jobs:
         with:
           name: backend-coverage
           path: backend
-      - uses: sonarsource/sonarqube-scan-action@v5
-        with:
-          args: >
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'stridex-shoe-store' }}
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      - name: Wait for SonarQube and create a temporary token
+        run: |
+          for _ in $(seq 60); do
+            curl -s http://localhost:9000/api/system/status | grep -q '"status":"UP"' && break
+            sleep 5
+          done
+          # Public default login of a fresh SonarQube: this server only lives for the duration of the job
+          DEFAULT=admin
+          TOKEN=$(curl -sf -u "$DEFAULT:$DEFAULT" -X POST "http://localhost:9000/api/user_tokens/generate?name=ci" | jq -r .token)
+          echo "::add-mask::$TOKEN"
+          echo "SONAR_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Analyse the code and check the quality gate
+        run: |
+          docker run --rm --network host -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
+            -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli -Dsonar.qualitygate.wait=true
+      - name: Publish the results in the run summary
+        if: always()
+        run: |
+          curl -sf -H "Authorization: Bearer $SONAR_TOKEN" "http://localhost:9000/api/measures/component?component=stridex-shoe-store&metricKeys=alert_status,bugs,vulnerabilities,security_hotspots,code_smells,coverage,duplicated_lines_density,ncloc" \
+            | jq -r '"| SonarQube | Value |", "|---|---|", (.component.measures[] | "| \(.metric) | \(.value) |")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Security (Build): Dependency vulnerability scan (fails on CRITICAL)
   trivy-deps:
@@ -157,7 +176,7 @@ jobs:
   # CI-04: Build, scan (Trivy), and push versioned Docker images to GHCR
   build-and-scan-images:
     name: Docker Build, Trivy Scan & Push (GHCR)
-    needs: [secret-detection, sast-and-quality, backend-test, frontend-build, trivy-deps, iac-and-k8s-validate]
+    needs: [secret-detection, sast-and-quality, backend-test, frontend-build, trivy-deps, iac-and-k8s-validate, sonarqube]
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.short_sha }}

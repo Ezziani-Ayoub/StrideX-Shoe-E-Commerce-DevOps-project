@@ -31,7 +31,7 @@ pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 4. **Secrets et variables du dépôt** (`Settings → Secrets and variables → Actions`) :
    - Secret `KUBECONFIG_B64` : fichier kubeconfig généré par Ansible encodé en Base64.
    - Variable `DEPLOY_ENABLED=true` : active le déploiement automatique. Sans elle, les jobs `deploy-*` sont ignorés. Le port `6443` doit être joignable depuis les runners GitHub : mettre `allowed_k8s_api_cidr = "0.0.0.0/0"` dans `terraform.tfvars`, puis `terraform apply` (l'API exige toujours un certificat client).
-   - SonarQube Cloud (gratuit pour un dépôt public) : secrets `SONAR_HOST_URL=https://sonarcloud.io` et `SONAR_TOKEN`, variables `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` et `SONAR_ENABLED=true`. Désactiver l'analyse automatique dans SonarQube Cloud.
+   - SonarQube ne demande aucune configuration : le serveur démarre dans le job CI, analyse le code et applique le Quality Gate.
 5. `GITHUB_TOKEN` est fourni automatiquement par GitHub Actions pour publier les images versionnées vers **GHCR**.
 
 ## 3. Infrastructure as Code (recréation en une commande sur Azure)
