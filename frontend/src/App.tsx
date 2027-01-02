@@ -174,9 +174,9 @@ export default function App() {
                 setSelectedGender('all');
                 setSearch('');
               }}
-              className="flex items-center gap-2 font-black tracking-tight text-xl text-[#0F172A] cursor-pointer"
+              className="display flex items-center gap-2 text-xl text-[#0F172A] cursor-pointer"
             >
-              <span className="inline-block w-3 h-3 rounded-full bg-[#DC2626]" />
+              <span className="inline-block w-4 h-3 -skew-x-[24deg] bg-[#DC2626]" />
               StrideX
             </button>
 
@@ -234,20 +234,24 @@ export default function App() {
 
       <main className="flex-1">
         {/* Section Héro */}
-        <section className="bg-[#0F172A] text-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid lg:grid-cols-2 gap-8 items-center">
-            <div>
-              <span className="inline-block text-xs font-semibold uppercase tracking-widest text-[#F87171] mb-3">
-                Nouvelle Collection Homme &amp; Femme
-              </span>
-              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                Avancez Avec Style Sur Chaque Terrain.
+        <section className="relative overflow-hidden bg-[#0F172A] text-white">
+          <div className="hero-slab absolute inset-y-0 right-0 hidden w-[54%] bg-[#E9E9EC] lg:block">
+            <img
+              src="/images/sneakers.jpg"
+              alt="Sneaker StrideX vedette"
+              className="absolute inset-0 m-auto w-[78%] translate-x-6 animate-float object-contain photo photo-fade"
+            />
+          </div>
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:flex lg:min-h-[560px] lg:items-center lg:py-20">
+            <div className="animate-rise lg:max-w-[46%]">
+              <h1 className="display text-5xl sm:text-6xl xl:text-7xl">
+                Avancez avec style, <span className="text-[#F87171]">sur chaque terrain.</span>
               </h1>
-              <p className="mt-4 text-gray-300 max-w-lg text-base sm:text-lg">
-                18 modèles uniques sélectionnés pour homme et femme : sneakers,
-                running, bottes, classiques, basketball et sandales.
+              <p className="mt-6 max-w-md text-base text-gray-300 sm:text-lg">
+                18 modèles pour homme et femme : sneakers, running, bottes,
+                classiques, basketball et sandales.
               </p>
-              <div className="mt-6 flex flex-wrap gap-3">
+              <div className="mt-8 flex flex-wrap gap-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -255,7 +259,7 @@ export default function App() {
                     setSelectedCategory('all');
                     document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="px-6 py-3 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold text-sm transition cursor-pointer"
+                  className="px-7 py-3.5 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] active:scale-95 text-white font-semibold text-sm transition cursor-pointer"
                 >
                   Collection Homme
                 </button>
@@ -266,19 +270,10 @@ export default function App() {
                     setSelectedCategory('all');
                     document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="px-6 py-3 rounded-full bg-white text-[#0F172A] hover:bg-gray-100 font-semibold text-sm transition cursor-pointer"
+                  className="px-7 py-3.5 rounded-full bg-white text-[#0F172A] hover:bg-gray-200 active:scale-95 font-semibold text-sm transition cursor-pointer"
                 >
                   Collection Femme
                 </button>
-              </div>
-            </div>
-            <div className="hidden lg:flex justify-center">
-              <div className="bg-[#F5F5F7] rounded-3xl p-6 shadow-2xl max-w-md w-full">
-                <img
-                  src="/images/sneakers.jpg"
-                  alt="Sneaker StrideX vedette"
-                  className="w-full h-64 object-contain"
-                />
               </div>
             </div>
           </div>
@@ -287,7 +282,7 @@ export default function App() {
         {/* Catégories */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
           <div className="flex items-center justify-between mb-5">
-            <h2 className="text-xl font-bold text-[#0F172A]">Acheter par catégorie</h2>
+            <h2 className="display text-2xl text-[#0F172A]">Acheter par catégorie</h2>
             {selectedCategory !== 'all' && (
               <button
                 type="button"
@@ -316,7 +311,7 @@ export default function App() {
                     <img
                       src={cat.image_url}
                       alt={cat.name}
-                      className="w-full h-full object-contain p-2 mix-blend-multiply group-hover:scale-105 transition"
+                      className="w-full h-full object-contain p-2 photo transition duration-500 group-hover:-rotate-12 group-hover:scale-115"
                     />
                   </div>
                   <p className="mt-2.5 text-sm font-semibold text-[#0F172A] text-center">
@@ -331,11 +326,11 @@ export default function App() {
         {/* Catalogue */}
         <section
           id="catalog"
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12"
+          className="scroll-mt-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
             <div>
-              <h2 className="text-2xl font-bold text-[#0F172A]">
+              <h2 className="display text-3xl text-[#0F172A]">
                 {selectedCategory === 'all'
                   ? 'Toutes les chaussures'
                   : categories.find((c) => c.slug === selectedCategory)?.name ??
@@ -343,7 +338,7 @@ export default function App() {
                 {selectedGender === 'men' && ' — Homme'}
                 {selectedGender === 'women' && ' — Femme'}
               </h2>
-              <p className="text-sm text-gray-500">
+              <p className="mt-2 text-sm text-gray-500">
                 {products.length}{' '}
                 {products.length <= 1 ? 'modèle disponible' : 'modèles disponibles'}
               </p>
@@ -419,17 +414,20 @@ export default function App() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {products.map((product) => (
+              {products.map((product, index) => (
                 <article
                   key={product.id}
+                  tabIndex={0}
                   onClick={() => openProduct(product)}
-                  className="group bg-white rounded-2xl border border-gray-200 overflow-hidden hover:shadow-lg transition cursor-pointer flex flex-col"
+                  onKeyDown={(e) => e.key === 'Enter' && openProduct(product)}
+                  style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                  className="group animate-rise bg-white rounded-2xl border border-gray-200 overflow-hidden hover:border-[#0F172A] hover:shadow-xl transition duration-300 cursor-pointer flex flex-col"
                 >
                   <div className="aspect-[4/3] bg-[#F5F5F7] relative overflow-hidden">
                     <img
                       src={product.image_url}
                       alt={product.name}
-                      className="w-full h-full object-contain p-4 mix-blend-multiply group-hover:scale-105 transition duration-300"
+                      className="w-full h-full object-contain p-4 photo transition duration-500 group-hover:-rotate-8 group-hover:scale-112"
                     />
                     <span className="absolute top-3 left-3 text-xs font-medium px-2.5 py-1 rounded-full bg-white/95 text-[#0F172A] shadow-sm">
                       {product.category.name}
@@ -453,7 +451,7 @@ export default function App() {
                     </h3>
                     <p className="text-xs text-gray-500 mt-1">{product.color}</p>
                     <div className="mt-auto pt-4 flex items-center justify-between">
-                      <span className="text-lg font-bold text-[#0F172A]">
+                      <span className="display text-xl text-[#0F172A]">
                         {product.price.toFixed(2)} €
                       </span>
                       <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
@@ -478,13 +476,13 @@ export default function App() {
 
       {/* Fenêtre Produit */}
       {activeProduct && (
-        <div className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl grid md:grid-cols-2">
+        <div className="fixed inset-0 z-40 bg-[#0F172A]/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="animate-rise bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl grid md:grid-cols-2">
             <div className="bg-[#F5F5F7] p-6 flex items-center justify-center">
               <img
                 src={activeProduct.image_url}
                 alt={activeProduct.name}
-                className="w-full h-64 object-contain mix-blend-multiply"
+                className="w-full h-64 object-contain photo"
               />
             </div>
             <div className="p-6 flex flex-col">
@@ -493,7 +491,7 @@ export default function App() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#DC2626]">
                     {activeProduct.category.name} · {genderLabel(activeProduct.gender)} · {activeProduct.brand}
                   </p>
-                  <h3 className="text-2xl font-bold text-[#0F172A] mt-1">
+                  <h3 className="display text-2xl text-[#0F172A] mt-2">
                     {activeProduct.name}
                   </h3>
                 </div>
@@ -555,10 +553,10 @@ export default function App() {
 
       {/* Tiroir Panier & Commande */}
       {cartOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex justify-end">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex justify-end">
+          <div className="animate-drawer w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#0F172A]">
+              <h3 className="display text-xl text-[#0F172A]">
                 Panier ({cartCount})
               </h3>
               <button
@@ -617,7 +615,7 @@ export default function App() {
                       minLength={2}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Ayoub Ezziani"
+                      placeholder="Nom et prénom"
                       className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
                     />
                   </div>
@@ -679,7 +677,7 @@ export default function App() {
                       <img
                         src={item.product.image_url}
                         alt={item.product.name}
-                        className="w-full h-full object-contain mix-blend-multiply"
+                        className="w-full h-full object-contain photo"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
