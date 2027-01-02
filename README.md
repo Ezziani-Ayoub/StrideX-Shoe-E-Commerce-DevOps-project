@@ -17,7 +17,7 @@ Projet DevOps EMSI (*CI/CD, IaC, Cloud et Monitoring*) — réalisé strictement
 ## Structure du dépôt
 
 ```text
-shoe-store-devops/
+StrideX-Shoe-E-Commerce-DevOps-project/
 ├── backend/            # API REST Python FastAPI + pytest + /health + /ready + /metrics + logs JSON
 ├── frontend/           # Boutique React + Vite + Tailwind CSS (Nginx non-root sur Alpine 3.24)
 ├── infra/
@@ -26,10 +26,10 @@ shoe-store-devops/
 │   └── recreate.sh     # Script de recréation complète en une seule commande
 ├── k8s/
 │   ├── base/           # Deployments, Services, Ingress, ConfigMaps, HPA, RBAC, NetworkPolicies
-│   └── overlays/       # Environnements isolés : dev, staging (recette) et prod
+│   ├── overlays/       # Environnements isolés : dev, staging (recette) et prod
 │   └── deploy.sh       # Déploie un environnement (utilisé par la CI et recreate.sh)
 ├── monitoring/         # Prometheus, Alertmanager, Grafana, Loki et Promtail (deploy.sh)
-├── docs/               # Schéma d'architecture, guide d'installation, plan et rapport final (FR)
+├── docs/               # Schéma d'architecture, guide d'installation, rapport final (PDF) et présentation (PPTX)
 ├── .github/workflows/  # Pipeline CI/CD (ci-cd.yml) et workflow de rollback (rollback.yml)
 ├── docker-compose.yml  # Stack de développement locale
 ├── sonar-project.properties
@@ -46,7 +46,7 @@ shoe-store-devops/
 
 - **CI-01** : Déclenchement automatique à chaque push ou Pull Request.
 - **CI-02** : Compilation et tests unitaires avec rapport de couverture (`pytest --cov`, seuil `>= 80%` — **95,54 %** atteints, plus les tests `vitest` du frontend).
-- **CI-03** : Analyse qualité du code (**Ruff**, **Bandit** et configuration **SonarQube** prête).
+- **CI-03** : Analyse qualité du code (**SonarQube** avec Quality Gate, **Ruff** et **Bandit** à chaque exécution).
 - **CI-04** : Construction et publication des images Docker versionnées vers **GHCR**.
 - **CD-01** : Déploiement automatique en `staging` (*recette*), validation manuelle obligatoire pour `production`.
 - **CD-02** : Retour arrière (*rollback*) en moins de 5 minutes (`kubectl rollout undo` — **72 secondes mesurées**).
