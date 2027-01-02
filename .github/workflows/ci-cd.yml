@@ -152,6 +152,8 @@ jobs:
           echo "SONAR_TOKEN=$TOKEN" >> "$GITHUB_ENV"
       - name: Analyse the code and check the quality gate
         run: |
+          # The scanner sees the repository under /usr/src
+          sed -i "s|<source>.*/backend/app</source>|<source>/usr/src/backend/app</source>|" backend/coverage.xml
           docker run --rm --network host -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
             -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli -Dsonar.qualitygate.wait=true
       - name: Publish the results in the run summary
@@ -159,6 +161,9 @@ jobs:
         run: |
           curl -sf -H "Authorization: Bearer $SONAR_TOKEN" "http://localhost:9000/api/measures/component?component=stridex-shoe-store&metricKeys=alert_status,bugs,vulnerabilities,security_hotspots,code_smells,coverage,duplicated_lines_density,ncloc" \
             | jq -r '"| SonarQube | Value |", "|---|---|", (.component.measures[] | "| \(.metric) | \(.value) |")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sf -H "Authorization: Bearer $SONAR_TOKEN" "http://localhost:9000/api/issues/search?components=stridex-shoe-store&resolved=false&ps=50" \
+            | jq -r '.issues[] | "- \(.type) \(.rule) \(.component | split(":")[1]):\(.line // 0) \(.message)"' \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Security (Build): Dependency vulnerability scan (fails on CRITICAL)
