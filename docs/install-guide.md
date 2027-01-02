@@ -30,8 +30,8 @@ pytest --cov=app --cov-report=term-missing --cov-fail-under=80
    - `production` — **approbation manuelle obligatoire** (*Required reviewers*) avant tout déploiement en production (`CD-01`).
 4. **Secrets et variables du dépôt** (`Settings → Secrets and variables → Actions`) :
    - Secret `KUBECONFIG_B64` : fichier kubeconfig généré par Ansible encodé en Base64.
-   - Variable `DEPLOY_ENABLED=true` : à activer lorsque le port API Kubernetes (`6443`) est accessible depuis les runners GitHub.
-   - Secrets `SONAR_HOST_URL` & `SONAR_TOKEN` + variable `SONAR_ENABLED=true` : pour activer le Quality Gate SonarQube distant.
+   - Variable `DEPLOY_ENABLED=true` : active le déploiement automatique. Sans elle, les jobs `deploy-*` sont ignorés. Le port `6443` doit être joignable depuis les runners GitHub : mettre `allowed_k8s_api_cidr = "0.0.0.0/0"` dans `terraform.tfvars`, puis `terraform apply` (l'API exige toujours un certificat client).
+   - SonarQube ne demande aucune configuration : le serveur démarre dans le job CI, analyse le code et applique le Quality Gate.
 5. `GITHUB_TOKEN` est fourni automatiquement par GitHub Actions pour publier les images versionnées vers **GHCR**.
 
 ## 3. Infrastructure as Code (recréation en une commande sur Azure)
@@ -49,7 +49,8 @@ export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars
 cp infra/terraform/backend.hcl.example infra/terraform/backend.hcl
 # Adapter allowed_ssh_cidr dans terraform.tfvars et storage_account_name dans backend.hcl
-./infra/recreate.sh
+./infra/recreate.sh           # créer ou mettre à jour
+./infra/recreate.sh --fresh   # tout détruire puis tout recréer (données perdues)
 ```
 
 ### Détruire toute l'infrastructure (après la soutenance)
@@ -61,14 +62,21 @@ terraform destroy -auto-approve
 
 ## 4. Déploiement Kubernetes et rollback
 
-### Déploiement manuel (3 environnements isolés + ClusterIssuer TLS)
+### Déploiement manuel (3 environnements isolés + TLS)
 ```bash
+export KUBECONFIG=$PWD/infra/ansible/kubeconfig.yaml
 kubectl apply -f k8s/cluster-issuer.yaml
-kubectl apply -k k8s/overlays/dev
-kubectl apply -k k8s/overlays/staging
-kubectl apply -k k8s/overlays/prod
+./k8s/deploy.sh dev
+./k8s/deploy.sh staging
+./k8s/deploy.sh prod <sha-de-l-image>
 ```
-> Avant la mise en production, remplacer les valeurs fictives de `k8s/base/secret.yaml` via `kubectl create secret generic` ou HashiCorp Vault (ne jamais committer de vrais secrets).
+> `deploy.sh` génère les mots de passe au premier déploiement (Secret `stridex-secrets`) et ne les écrase jamais. Le domaine est `<IP publique>.nip.io`, sauf si `BASE_DOMAIN` est défini.
+
+### Consulter les commandes clients (données personnelles)
+```bash
+TOKEN=$(kubectl -n stridex-prod get secret stridex-secrets -o jsonpath='{.data.ADMIN_TOKEN}' | base64 -d)
+curl -H "X-Admin-Token: $TOKEN" https://stridex.<IP>.nip.io/api/orders
+```
 
 ### Retour arrière en moins de 5 minutes (`CD-02`)
 Lancer le workflow manuel **Actions → Production Rollback (CD-02) → Run workflow**, ou exécuter directement :
@@ -80,8 +88,9 @@ kubectl -n stridex-prod rollout status deployment/backend --timeout=180s
 
 ## 5. Monitoring, logs et test des 3 alertes
 
+0. Déployer la pile : copier `monitoring/alertmanager/alertmanager.env.example` vers `alertmanager.env`, renseigner Slack et/ou Gmail, puis lancer `./monitoring/deploy.sh`. Le script affiche comment lire les mots de passe Grafana et Prometheus/Alertmanager.
 1. Ouvrir Grafana (`http://grafana.158.158.117.141.nip.io`) — le tableau de bord **StrideX** ainsi que les sources **Prometheus** et **Loki** sont pré-configurés.
-2. Configurer vos identifiants **Slack** ou **SMTP Gmail** dans le secret Alertmanager si vous souhaitez recevoir les notifications en externe.
+2. Tester la notification : `kubectl -n monitoring exec deploy/alertmanager -- amtool alert add TestNotification severity=warning env=demo --alertmanager.url=http://localhost:9093`
 3. **Tester les 3 alertes pour la démonstration :**
    - **Alerte 1 (`StrideXBackendDown`) :** `kubectl -n stridex-staging scale deployment/backend --replicas=0` → se déclenche en ~1 min (`firing`), puis restaurer avec `--replicas=2`.
    - **Alerte 2 (`StrideXHighLatency`) :** Générer une charge / latence dépassant `300 ms` pendant `2 min` (ou envoyer un test vers `/api/v2/alerts`).

@@ -4,3 +4,6 @@ vm_size             = "Standard_D2s_v4"
 admin_username      = "azureuser"
 ssh_public_key_path = "~/.ssh/id_rsa.pub"
 allowed_ssh_cidr    = "YOUR_PUBLIC_IP/32"
+
+# Needed only for automatic deployment from GitHub Actions (runners have no fixed IP)
+# allowed_k8s_api_cidr = "0.0.0.0/0"

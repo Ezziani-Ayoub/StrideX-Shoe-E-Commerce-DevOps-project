@@ -2,43 +2,49 @@ groups:
   - name: stridex-slo-alerts
     rules:
       # Alert 1: Availability KPI (target 99.5%, detection < 5 min)
+      # No replica answers, or (absent) no backend pod exists at all, e.g. scaled to 0
       - alert: StrideXBackendDown
-        expr: up{job=~"stridex-backend-.*"} == 0
+        expr: |
+          sum by (env) (up{job=~"stridex-backend-.*"}) == 0
+          or sum by (env) (absent(up{job="stridex-backend-prod", env="prod"}))
+          or sum by (env) (absent(up{job="stridex-backend-staging", env="staging"}))
+          or sum by (env) (absent(up{job="stridex-backend-dev", env="dev"}))
         for: 1m
         labels:
           severity: critical
         annotations:
           summary: "StrideX backend is down ({{ $labels.env }})"
-          description: "Prometheus cannot scrape {{ $labels.instance }} for more than 1 minute."
+          description: "No healthy backend replica in {{ $labels.env }} for more than 1 minute."
 
       # Alert 2: Latency KPI (target < 300 ms)
       - alert: StrideXHighLatency
         expr: |
-          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, env)) > 0.3
+          histogram_quantile(0.95, sum by (le, env) (rate(http_request_duration_seconds_bucket[5m]))) > 0.3
         for: 2m
         labels:
           severity: warning
         annotations:
-          summary: "StrideX p95 response time exceeds 300ms"
+          summary: "StrideX p95 response time exceeds 300ms ({{ $labels.env }})"
           description: "95th percentile latency is {{ $value | humanizeDuration }} (SLO target: < 300ms)."
 
       # Alert 3: Error rate threshold
       - alert: StrideXHighErrorRate
         expr: |
-          (sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) > 0.05
+          sum by (env) (rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum by (env) (rate(http_requests_total[5m])), 0.001) > 0.05
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "StrideX 5xx error rate above 5%"
+          summary: "StrideX 5xx error rate above 5% ({{ $labels.env }})"
           description: "Current 5xx error rate is {{ $value | humanizePercentage }}."
 
-      # Alert 4: Resource saturation
+      # Alert 4: Resource saturation. The container limit is 500m, so 0.4 core = 80% of it.
       - alert: StrideXHighCPUUsage
-        expr: avg(rate(process_cpu_seconds_total{job=~"stridex-backend-.*"}[5m])) by (env) > 0.8
+        expr: avg by (env) (rate(process_cpu_seconds_total{job=~"stridex-backend-.*"}[5m])) > 0.4
         for: 3m
         labels:
           severity: warning
         annotations:
           summary: "High CPU usage on StrideX backend ({{ $labels.env }})"
-          description: "Backend CPU utilization exceeded 80% for 3 minutes."
+          description: "Backend pods use more than 80% of their CPU limit ({{ $value | humanize }} core)."

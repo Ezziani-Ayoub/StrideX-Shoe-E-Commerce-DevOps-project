@@ -1,5 +1,5 @@
 # Cluster-wide Let's Encrypt ClusterIssuer for cert-manager TLS certificates
-# Install cert-manager first, then apply: kubectl apply -f k8s/cluster-issuer.yaml
+# cert-manager is installed by Ansible; infra/recreate.sh applies this file
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:

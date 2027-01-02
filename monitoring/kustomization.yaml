@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: monitoring
+
+resources:
+  - namespace.yaml
+  - prometheus/prometheus.yaml
+  - alertmanager/alertmanager.yaml
+  - loki/loki.yaml
+  - loki/promtail.yaml
+  - grafana/grafana.yaml
+  - ingress.yaml
+
+# A change in one of these files changes the ConfigMap name, which restarts the pods
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus/prometheus.yml
+      - prometheus/alert-rules.yml
+  - name: loki-config
+    files:
+      - loki/loki-config.yml
+  - name: promtail-config
+    files:
+      - loki/promtail-config.yml
+  - name: grafana-provisioning
+    files:
+      - grafana/datasources.yml
+      - grafana/dashboard-provider.yml
+  - name: grafana-dashboards
+    files:
+      - grafana/stridex-dashboard.json

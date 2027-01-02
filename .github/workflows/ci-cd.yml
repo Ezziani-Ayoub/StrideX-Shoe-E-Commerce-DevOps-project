@@ -3,19 +3,12 @@ name: StrideX CI/CD Pipeline
 # CI-01: Automatic trigger on every push or pull request
 on:
   push:
-    branches: ["main", "develop", "feature/**"]
   pull_request:
     branches: ["main", "develop"]
 
 permissions:
   contents: read
   packages: write
-  security-events: write
-
-env:
-  REGISTRY: ghcr.io
-  BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stridex-shoe-e-commerce-devops-project/backend
-  FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/stridex-shoe-e-commerce-devops-project/frontend
 
 jobs:
   # Security (Code): Secret detection in commits
@@ -84,10 +77,12 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install & build
+      - name: Install, type-check, unit tests & build
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
           npm run build
 
   # Validate IaC & Kubernetes manifests
@@ -111,17 +106,31 @@ jobs:
           kubectl kustomize k8s/overlays/dev > /dev/null
           kubectl kustomize k8s/overlays/staging > /dev/null
           kubectl kustomize k8s/overlays/prod > /dev/null
+          kubectl kustomize monitoring > /dev/null
+      - name: Lint shell scripts
+        run: shellcheck infra/recreate.sh k8s/deploy.sh monitoring/deploy.sh
+      - name: Check Prometheus config and unit-test the alert rules
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus \
+            --entrypoint sh prom/prometheus:v3.2.1 -c \
+            "promtool check config prometheus.yml && promtool test rules alert-rules.test.yml"
       - name: Validate Ansible playbook syntax
         run: |
           pip install --no-cache-dir ansible==11.3.0
           ansible-playbook --syntax-check -i "localhost," infra/ansible/playbook.yml
 
-  # CI-03: SonarQube code quality analysis (runs when SONAR_HOST_URL & SONAR_TOKEN secrets are configured)
+  # CI-03: SonarQube analysis. The server runs inside the job, so no external account is needed
   sonarqube:
     name: SonarQube Quality Gate
     needs: [backend-test]
     runs-on: ubuntu-latest
-    if: ${{ vars.SONAR_ENABLED == 'true' }}
+    services:
+      sonarqube:
+        image: sonarqube:community
+        env:
+          SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+        ports:
+          - 9000:9000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -130,10 +139,32 @@ jobs:
         with:
           name: backend-coverage
           path: backend
-      - uses: sonarsource/sonarqube-scan-action@v4
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      - name: Wait for SonarQube and create a temporary token
+        run: |
+          for _ in $(seq 60); do
+            curl -s http://localhost:9000/api/system/status | grep -q '"status":"UP"' && break
+            sleep 5
+          done
+          # Public default login of a fresh SonarQube: this server only lives for the duration of the job
+          DEFAULT=admin
+          TOKEN=$(curl -sf -u "$DEFAULT:$DEFAULT" -X POST "http://localhost:9000/api/user_tokens/generate?name=ci" | jq -r .token)
+          echo "::add-mask::$TOKEN"
+          echo "SONAR_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Analyse the code and check the quality gate
+        run: |
+          # The scanner sees the repository under /usr/src
+          sed -i "s|<source>.*/backend/app</source>|<source>/usr/src/backend/app</source>|" backend/coverage.xml
+          docker run --rm --network host -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
+            -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli -Dsonar.qualitygate.wait=true
+      - name: Publish the results in the run summary
+        if: always()
+        run: |
+          curl -sf -H "Authorization: Bearer $SONAR_TOKEN" "http://localhost:9000/api/measures/component?component=stridex-shoe-store&metricKeys=alert_status,bugs,vulnerabilities,security_hotspots,code_smells,coverage,duplicated_lines_density,ncloc" \
+            | jq -r '"| SonarQube | Value |", "|---|---|", (.component.measures[] | "| \(.metric) | \(.value) |")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sf -H "Authorization: Bearer $SONAR_TOKEN" "http://localhost:9000/api/issues/search?components=stridex-shoe-store&resolved=false&ps=50" \
+            | jq -r '.issues[] | "- \(.type) \(.rule) \(.component | split(":")[1]):\(.line // 0) \(.message)"' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Security (Build): Dependency vulnerability scan (fails on CRITICAL)
   trivy-deps:
@@ -149,7 +180,7 @@ jobs:
   # CI-04: Build, scan (Trivy), and push versioned Docker images to GHCR
   build-and-scan-images:
     name: Docker Build, Trivy Scan & Push (GHCR)
-    needs: [secret-detection, sast-and-quality, backend-test, frontend-build, trivy-deps, iac-and-k8s-validate]
+    needs: [secret-detection, sast-and-quality, backend-test, frontend-build, trivy-deps, iac-and-k8s-validate, sonarqube]
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.short_sha }}
@@ -204,25 +235,24 @@ jobs:
     needs: [build-and-scan-images]
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
+    concurrency: deploy-staging
     environment:
       name: staging
-      url: https://staging.stridex.example.com
+      url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure kubeconfig
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
         run: |
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
       - name: Deploy versioned images to stridex-staging
-        run: |
-          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          TAG="${{ needs.build-and-scan-images.outputs.image_tag }}"
-          kubectl apply -k k8s/overlays/staging
-          kubectl -n stridex-staging set image deployment/backend backend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend:${TAG}"
-          kubectl -n stridex-staging set image deployment/frontend frontend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend:${TAG}"
-          kubectl -n stridex-staging rollout status deployment/backend --timeout=180s
-          kubectl -n stridex-staging rollout status deployment/frontend --timeout=180s
+        id: deploy
+        run: bash k8s/deploy.sh staging "${{ needs.build-and-scan-images.outputs.image_tag }}"
+      - name: Smoke test
+        run: curl -fsSLk --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "${{ steps.deploy.outputs.url }}/api/categories"
 
   # CD-01: Manual approval gate for production on main
   deploy-prod:
@@ -230,22 +260,21 @@ jobs:
     needs: [build-and-scan-images]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
+    concurrency: deploy-prod
     environment:
       name: production
-      url: https://stridex.example.com
+      url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure kubeconfig
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
         run: |
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
       - name: Deploy versioned images to stridex-prod
-        run: |
-          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          TAG="${{ needs.build-and-scan-images.outputs.image_tag }}"
-          kubectl apply -k k8s/overlays/prod
-          kubectl -n stridex-prod set image deployment/backend backend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/backend:${TAG}"
-          kubectl -n stridex-prod set image deployment/frontend frontend="ghcr.io/${OWNER_LOWER}/stridex-shoe-e-commerce-devops-project/frontend:${TAG}"
-          kubectl -n stridex-prod rollout status deployment/backend --timeout=180s
-          kubectl -n stridex-prod rollout status deployment/frontend --timeout=180s
+        id: deploy
+        run: bash k8s/deploy.sh prod "${{ needs.build-and-scan-images.outputs.image_tag }}"
+      - name: Smoke test
+        run: curl -fsSLk --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "${{ steps.deploy.outputs.url }}/api/categories"

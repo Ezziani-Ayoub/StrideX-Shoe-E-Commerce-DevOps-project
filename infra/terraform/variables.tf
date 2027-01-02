@@ -41,7 +41,12 @@ variable "ssh_public_key_path" {
 }
 
 variable "allowed_ssh_cidr" {
-  description = "IP CIDR allowed to SSH and reach K8s API (restrict to YOUR_IP/32)"
+  description = "IP CIDR allowed to SSH (YOUR_IP/32). No default, so SSH is never opened to everyone by accident"
   type        = string
-  default     = "0.0.0.0/0"
+}
+
+variable "allowed_k8s_api_cidr" {
+  description = "IP CIDR allowed to reach the K8s API (6443). Null = same as allowed_ssh_cidr. GitHub-hosted runners have no fixed IP, so automatic deployment needs 0.0.0.0/0 (the API still requires a client certificate)"
+  type        = string
+  default     = null
 }
