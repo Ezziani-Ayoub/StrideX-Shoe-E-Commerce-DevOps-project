@@ -4,6 +4,7 @@ variable "resource_group_name" { type = string }
 variable "vnet_cidr" { type = string }
 variable "subnet_cidr" { type = string }
 variable "allowed_ssh_cidr" { type = string }
+variable "allowed_k8s_api_cidr" { type = string }
 variable "tags" { type = map(string) }
 
 resource "azurerm_virtual_network" "main" {
@@ -80,7 +81,7 @@ resource "azurerm_network_security_group" "k8s" {
     protocol                   = "Tcp"
     source_port_range          = "*"
     destination_port_range     = "6443"
-    source_address_prefix      = var.allowed_ssh_cidr
+    source_address_prefix      = var.allowed_k8s_api_cidr
     destination_address_prefix = "*"
   }
 }

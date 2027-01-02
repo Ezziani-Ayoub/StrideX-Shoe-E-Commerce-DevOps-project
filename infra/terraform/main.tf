@@ -16,14 +16,15 @@ resource "azurerm_resource_group" "main" {
 }
 
 module "network" {
-  source              = "./modules/network"
-  name_prefix         = local.name_prefix
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
-  vnet_cidr           = var.vnet_cidr
-  subnet_cidr         = var.subnet_cidr
-  allowed_ssh_cidr    = var.allowed_ssh_cidr
-  tags                = local.tags
+  source               = "./modules/network"
+  name_prefix          = local.name_prefix
+  location             = azurerm_resource_group.main.location
+  resource_group_name  = azurerm_resource_group.main.name
+  vnet_cidr            = var.vnet_cidr
+  subnet_cidr          = var.subnet_cidr
+  allowed_ssh_cidr     = var.allowed_ssh_cidr
+  allowed_k8s_api_cidr = coalesce(var.allowed_k8s_api_cidr, var.allowed_ssh_cidr)
+  tags                 = local.tags
 }
 
 module "storage" {
