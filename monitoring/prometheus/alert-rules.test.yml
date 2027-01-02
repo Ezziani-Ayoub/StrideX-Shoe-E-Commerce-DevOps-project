@@ -1,0 +1,93 @@
+# Unit tests of the alert rules, run in CI:
+#   promtool test rules monitoring/prometheus/alert-rules.test.yml
+rule_files:
+  - alert-rules.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: All backends healthy, no alert
+    interval: 15s
+    input_series:
+      - { series: 'up{job="stridex-backend-prod", env="prod", pod="a"}', values: "1x40" }
+      - { series: 'up{job="stridex-backend-staging", env="staging", pod="b"}', values: "1x40" }
+      - { series: 'up{job="stridex-backend-dev", env="dev", pod="c"}', values: "1x40" }
+    alert_rule_test:
+      - { eval_time: 9m, alertname: StrideXBackendDown, exp_alerts: [] }
+      - { eval_time: 9m, alertname: StrideXHighLatency, exp_alerts: [] }
+      - { eval_time: 9m, alertname: StrideXHighErrorRate, exp_alerts: [] }
+      - { eval_time: 9m, alertname: StrideXHighCPUUsage, exp_alerts: [] }
+
+  - name: Staging scaled to 0 (pods disappear) fires in under 5 minutes
+    interval: 15s
+    input_series:
+      - { series: 'up{job="stridex-backend-prod", env="prod", pod="a"}', values: "1x40" }
+      - { series: 'up{job="stridex-backend-dev", env="dev", pod="c"}', values: "1x40" }
+      - { series: 'up{job="stridex-backend-staging", env="staging", pod="b"}', values: "1x4 stale" }
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: StrideXBackendDown
+        exp_alerts:
+          - exp_labels: { severity: critical, env: staging }
+            exp_annotations:
+              summary: "StrideX backend is down (staging)"
+              description: "No healthy backend replica in staging for more than 1 minute."
+
+  - name: Production pods stop answering
+    interval: 15s
+    input_series:
+      - { series: 'up{job="stridex-backend-prod", env="prod", pod="a"}', values: "0x40" }
+      - { series: 'up{job="stridex-backend-staging", env="staging", pod="b"}', values: "1x40" }
+      - { series: 'up{job="stridex-backend-dev", env="dev", pod="c"}', values: "1x40" }
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: StrideXBackendDown
+        exp_alerts:
+          - exp_labels: { severity: critical, env: prod }
+            exp_annotations:
+              summary: "StrideX backend is down (prod)"
+              description: "No healthy backend replica in prod for more than 1 minute."
+
+  - name: p95 latency at 975 ms
+    interval: 15s
+    input_series:
+      - { series: 'http_request_duration_seconds_bucket{env="prod", le="0.3"}', values: "0x40" }
+      - { series: 'http_request_duration_seconds_bucket{env="prod", le="0.5"}', values: "0x40" }
+      - { series: 'http_request_duration_seconds_bucket{env="prod", le="1.0"}', values: "0+15x40" }
+      - { series: 'http_request_duration_seconds_bucket{env="prod", le="+Inf"}', values: "0+15x40" }
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: StrideXHighLatency
+        exp_alerts:
+          - exp_labels: { severity: warning, env: prod }
+            exp_annotations:
+              summary: "StrideX p95 response time exceeds 300ms (prod)"
+              description: "95th percentile latency is 975ms (SLO target: < 300ms)."
+
+  - name: 10% of requests fail in production, staging is fine
+    interval: 15s
+    input_series:
+      - { series: 'http_requests_total{env="prod", status="200"}', values: "0+135x40" }
+      - { series: 'http_requests_total{env="prod", status="500"}', values: "0+15x40" }
+      - { series: 'http_requests_total{env="staging", status="200"}', values: "0+150x40" }
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: StrideXHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical, env: prod }
+            exp_annotations:
+              summary: "StrideX 5xx error rate above 5% (prod)"
+              description: "Current 5xx error rate is 10%."
+
+  - name: CPU at 0.45 core (limit 0.5)
+    interval: 15s
+    input_series:
+      - { series: 'process_cpu_seconds_total{job="stridex-backend-dev", env="dev", pod="c"}', values: "0+6.75x40" }
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: StrideXHighCPUUsage
+        exp_alerts:
+          - exp_labels: { severity: warning, env: dev }
+            exp_annotations:
+              summary: "High CPU usage on StrideX backend (dev)"
+              description: "Backend pods use more than 80% of their CPU limit (450m core)."

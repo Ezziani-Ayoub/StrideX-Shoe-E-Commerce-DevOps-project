@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: StrideX
+    folder: StrideX
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

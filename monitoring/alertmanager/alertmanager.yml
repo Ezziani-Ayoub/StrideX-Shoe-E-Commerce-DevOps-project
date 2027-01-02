@@ -1,3 +1,5 @@
+# Template rendered by monitoring/deploy.sh: ${...} values come from alertmanager.env, and a
+# BEGIN/END block is removed when its credentials are missing.
 global:
   resolve_timeout: 5m
 
@@ -10,17 +12,20 @@ route:
 
 receivers:
   - name: "email-or-slack"
-    # Replace placeholders via Kubernetes Secret / envsubst before deploying
+    # BEGIN slack
     slack_configs:
-      - api_url: "${SLACK_WEBHOOK_URL}"
+      - api_url: '${SLACK_WEBHOOK_URL}'
         channel: "#stridex-alerts"
         send_resolved: true
         title: "[{{ .Status | toUpper }}] {{ .CommonAnnotations.summary }}"
         text: "{{ .CommonAnnotations.description }}"
+    # END slack
+    # BEGIN email
     email_configs:
-      - to: "${ALERT_EMAIL_TO}"
-        from: "${ALERT_EMAIL_FROM}"
+      - to: '${ALERT_EMAIL_TO}'
+        from: '${ALERT_EMAIL_FROM}'
         smarthost: "smtp.gmail.com:587"
-        auth_username: "${SMTP_USERNAME}"
-        auth_password: "${SMTP_PASSWORD}"
+        auth_username: '${SMTP_USERNAME}'
+        auth_password: '${SMTP_PASSWORD}'
         send_resolved: true
+    # END email

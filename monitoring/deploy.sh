@@ -51,7 +51,9 @@ else
   CONFIG="$(sed '/# BEGIN email/,/# END email/d' <<<"$CONFIG")"
 fi
 for name in SLACK_WEBHOOK_URL ALERT_EMAIL_TO ALERT_EMAIL_FROM SMTP_USERNAME SMTP_PASSWORD; do
-  CONFIG="${CONFIG//"\${$name}"/"${!name:-}"}"
+  value="${!name:-}"
+  value="${value//"'"/"''"}" # escape for a single-quoted YAML string
+  CONFIG="${CONFIG//"\${$name}"/"$value"}"
 done
 
 if [ "${#CHANNELS[@]}" -gt 0 ] || ! has_secret alertmanager-config; then

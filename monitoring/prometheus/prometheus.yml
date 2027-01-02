@@ -8,29 +8,34 @@ alerting:
         - targets: ["alertmanager:9093"]
 
 rule_files:
-  - /etc/prometheus/rules/alert-rules.yml
+  - /etc/prometheus/alert-rules.yml
 
 scrape_configs:
-  - job_name: "stridex-backend-prod"
+  # Every backend pod is scraped individually. Going through the Service would hit a
+  # random replica each time: counters would jump between pods and look like resets,
+  # which makes rate() report absurd values (e.g. 12 CPU cores on a 2-core VM).
+  - job_name: "stridex-backend"
     metrics_path: /metrics
-    static_configs:
-      - targets: ["backend.stridex-prod.svc.cluster.local:8000"]
-        labels:
-          env: prod
-
-  - job_name: "stridex-backend-staging"
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["backend.stridex-staging.svc.cluster.local:8000"]
-        labels:
-          env: staging
-
-  - job_name: "stridex-backend-dev"
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["backend.stridex-dev.svc.cluster.local:8000"]
-        labels:
-          env: dev
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["stridex-dev", "stridex-staging", "stridex-prod"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_number]
+        regex: "backend;8000"
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: "Succeeded|Failed"
+        action: drop
+      - source_labels: [__meta_kubernetes_namespace]
+        regex: "stridex-(.+)"
+        target_label: env
+      - source_labels: [__meta_kubernetes_namespace]
+        regex: "stridex-(.+)"
+        target_label: job
+        replacement: "stridex-backend-$1"
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
 
   - job_name: "prometheus"
     static_configs:
