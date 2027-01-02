@@ -3,7 +3,6 @@ name: StrideX CI/CD Pipeline
 # CI-01: Automatic trigger on every push or pull request
 on:
   push:
-    branches: ["main", "develop", "feature/**"]
   pull_request:
     branches: ["main", "develop"]
 
