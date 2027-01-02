@@ -24,10 +24,10 @@ Ce projet individuel met en œuvre une **chaîne DevOps complète, automatisée 
 ## 2. Présentation de l'application (StrideX)
 
 * **API Backend :** Python **FastAPI** + SQLAlchemy + **PostgreSQL 16**
-  * Endpoints métier : `/api/categories`, `/api/products` (filtre catégorie, genre **Homme / Femme**, recherche, tri), `/api/products/{id}`, `/api/orders` (avec **numéro de téléphone** et confirmation par appel)
+  * Endpoints métier : `/api/categories`, `/api/products` (filtre catégorie, genre **Homme / Femme**, recherche, tri), `/api/products/{id}`, `/api/orders` (avec **numéro de téléphone** et confirmation par appel ; la liste des commandes exige un jeton d'administration)
   * Endpoints d'observabilité : `/health` (*liveness*), `/ready` (*readiness* base de données), `/metrics` (format Prometheus)
   * **Journalisation structurée JSON** sur `stdout` pour l'ingestion centralisée par Loki
-  * **Tests unitaires :** `pytest` — **8/8 tests réussis, 94,81 % de couverture** (seuil CI `>= 80 %` largement dépassé)
+  * **Tests unitaires :** `pytest` — **10/10 tests réussis, 95,54 % de couverture** (seuil CI `>= 80 %` largement dépassé)
 * **Frontend Boutique :** **React + Vite + Tailwind CSS**, servi par **Nginx non-root** sur `alpine:3.24`
   * 6 catégories (*Sneakers, Running, Bottes, Classique, Basketball, Sandales*), **18 modèles uniques avec 18 photos distinctes** (aucune image répétée), filtre **Homme / Femme / Tous**, sélection de pointure, panier dynamique avec **numéro de téléphone** et message *"Vous serez appelé pour confirmer votre commande."*
 
@@ -58,11 +58,11 @@ Les diagrammes Mermaid détaillés sont disponibles dans [docs/architecture.md](
 | Exigence | Implémentation | Résultat vérifié |
 | :--- | :--- | :--- |
 | **CI-01** | Déclenchement automatique sur `push` (`main`, `develop`, `feature/**`) et `pull_request` | Actif sur chaque push et PR |
-| **CI-02** | `pytest --cov=app --cov-fail-under=80` + artefacts JUnit/Cobertura ; `vite build` | **98,34 % de couverture**, build OK |
+| **CI-02** | `pytest --cov=app --cov-fail-under=80` + artefacts JUnit/Cobertura ; `vite build` | **95,54 % de couverture**, tests `vitest` et build frontend OK |
 | **CI-03** | **Ruff** + **Bandit** (SAST) à chaque exécution ; `sonar-project.properties` prêt pour SonarQube | Réussi en CI |
 | **CI-04** | Builds Docker multi-stage non-root, tagués par SHA de commit, publiés sur **GHCR** | Images poussées sur GHCR |
 | **CD-01** | Environnements GitHub : `staging` (automatique sur `develop`), `production` (**validation manuelle requise**) | Configuré (`Ezziani-Ayoub`) |
-| **CD-02** | Workflow `.github/workflows/rollback.yml` (`kubectl rollout undo`) | **Mesuré en direct : 72 secondes** (`< 5 min`) |
+| **CD-02** | Workflow `.github/workflows/rollback.yml` (`kubectl rollout undo`) ; chaque déploiement crée une seule révision par version | **Mesuré en direct : 72 secondes** (`< 5 min`) |
 
 ### Démonstration de rollback (`CD-02`)
 Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2-bad`) a été lancé puis annulé avec `kubectl rollout undo deployment/backend`. Le retour à un état sain (`2/2` réplicas disponibles) a pris **72 secondes** au total (très inférieur à la limite de 5 minutes).
@@ -79,7 +79,7 @@ Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2
 * **Ansible (`infra/ansible/playbook.yml`, `IaC-03`) :**
   * Exécution idempotente : **`ok=12 changed=8 unreachable=0 failed=0`**.
   * Configuration du pare-feu `ufw` (trafic entrant refusé par défaut, ports `22/80/443/6443` autorisés), `fail2ban`, **K3s v1.31.4** (avec `--tls-san 158.158.117.141`) et du contrôleur **NGINX Ingress**.
-* **Recréation en une seule commande :** `./infra/recreate.sh` enchaîne Terraform → Ansible → Kubernetes (`dev`, `staging`, `prod`) → ConfigMaps de supervision.
+* **Recréation en une seule commande :** `./infra/recreate.sh` enchaîne Terraform → Ansible → Kubernetes (`dev`, `staging`, `prod`) → pile de supervision complète. L'option `--fresh` détruit d'abord l'environnement existant.
 
 ---
 
@@ -97,7 +97,7 @@ Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2
   * **Autoscaling (HPA) :** `backend-hpa` (`2..6` pods à `70 %` CPU), `frontend-hpa` (`2..5` pods à `75 %` CPU).
   * **RBAC :** Compte de service minimal `stridex-app-sa` (`automountServiceAccountToken: false`), `Role` en lecture seule, `RoleBinding`.
   * **NetworkPolicies :** `default-deny-ingress` + flux explicitement autorisés (`ingress-nginx → frontend/backend`, `frontend → backend`, `backend → postgres`, `monitoring → backend`).
-  * **TLS prêt :** `k8s/cluster-issuer.yaml` configuré pour `cert-manager` et Let's Encrypt dès l'association d'un nom de domaine personnalisé.
+  * **TLS :** `cert-manager` est installé par Ansible et `k8s/cluster-issuer.yaml` demande les certificats Let's Encrypt, avec redirection HTTP → HTTPS.
 
 ### URLs en direct (vérifiées en HTTP `200 OK`)
 
@@ -115,7 +115,7 @@ Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2
 ## 7. Monitoring, logs centralisés et alerting
 
 * **Prometheus :** Les 4 cibles de collecte sont **`UP`** (`prometheus`, `stridex-backend-dev`, `stridex-backend-staging`, `stridex-backend-prod`), exposant chacune `stridex_catalog_products_total = 18`.
-* **Grafana :** Tableau de bord **StrideX** (8 panneaux) et sources de données **Prometheus** et **Loki** pré-provisionnés.
+* **Grafana :** Tableau de bord **StrideX** (9 panneaux, dont les logs Loki) et sources de données **Prometheus** et **Loki** provisionnés par le code (`monitoring/grafana/`).
 * **Loki + Promtail :** Parseur CRI configuré sur `/var/log/pods/stridex-*/*/*.log`. Labels confirmés dans Loki : `container`, `filename`, `job`, `level`, `namespace` (`stridex-dev`, `stridex-staging`, `stridex-prod`), `pod`, `service_name`, `stream`.
 
 ### Indicateurs mesurés vs objectifs du cahier des charges
@@ -135,7 +135,11 @@ Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2
 | `StrideXHighLatency` | `warning` | Règle chargée dans Prometheus (`for: 120s`) + test synthétique sur `/api/v2/alerts` | Active et routée dans Alertmanager |
 | `StrideXHighErrorRate` | `critical` | Règle chargée dans Prometheus (`for: 120s`) + test synthétique sur `/api/v2/alerts` | Active et routée dans Alertmanager |
 
-*(Une 4ᵉ règle, `StrideXHighCPUUsage`, est également chargée et active dans Prometheus. Le modèle de notification E-mail/Slack est prêt dans `monitoring/alertmanager/alertmanager.yml`.)*
+**Tests automatisés des règles :** `monitoring/prometheus/alert-rules.test.yml` simule pour chaque règle la situation qui doit la déclencher. `promtool test rules` est exécuté à chaque pipeline.
+
+**Correction d'une fausse alerte :** `StrideXHighCPUUsage` restait active en continu avec des valeurs impossibles (environ 12 cœurs sur une VM de 2 vCPU). Prometheus interrogeait le Service Kubernetes, donc un réplica différent à chaque collecte : les compteurs semblaient repartir de zéro. Chaque pod est maintenant collecté individuellement (`kubernetes_sd_configs`).
+
+*(Une 4ᵉ règle, `StrideXHighCPUUsage`, est également chargée et active dans Prometheus. Les identifiants Slack/SMTP sont fournis à `monitoring/deploy.sh` par un fichier non versionné.)*
 
 ---
 
@@ -155,4 +159,4 @@ Sur l'environnement `stridex-staging`, un déploiement de test (`DEMO_RELEASE=v2
 Ce projet couvre l'ensemble des exigences du cahier des charges EMSI de bout en bout, avec des preuves concrètes vérifiées en environnement cloud réel (Azure + Kubernetes + CI/CD + DevSecOps + Observabilité).
 
 * **Gestion des coûts :** Après la soutenance, exécuter `terraform destroy -auto-approve` dans `infra/terraform` pour préserver le crédit Azure for Students.
-* **Améliorations futures :** Associer un nom de domaine personnalisé pour activer les certificats HTTPS Let's Encrypt via `k8s/cluster-issuer.yaml`, connecter un token SonarCloud (`SONAR_ENABLED=true`), et renseigner un webhook Slack ou SMTP Gmail dans Alertmanager pour l'envoi réel de notifications.
+* **Améliorations futures :** Associer un nom de domaine personnalisé, connecter un token SonarCloud (`SONAR_ENABLED=true`), et renseigner un webhook Slack ou SMTP Gmail dans Alertmanager pour l'envoi réel de notifications.

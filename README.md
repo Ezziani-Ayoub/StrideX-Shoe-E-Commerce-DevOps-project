@@ -25,9 +25,10 @@ shoe-store-devops/
 │   ├── ansible/        # Playbook idempotent (UFW, fail2ban, K3s, NGINX Ingress)
 │   └── recreate.sh     # Script de recréation complète en une seule commande
 ├── k8s/
-│   ├── base/           # Deployments, Services, Ingress, ConfigMaps, Secrets, HPA, RBAC, NetworkPolicies
+│   ├── base/           # Deployments, Services, Ingress, ConfigMaps, HPA, RBAC, NetworkPolicies
 │   └── overlays/       # Environnements isolés : dev, staging (recette) et prod
-├── monitoring/         # Prometheus, Alertmanager, tableaux de bord Grafana, Loki et Promtail
+│   └── deploy.sh       # Déploie un environnement (utilisé par la CI et recreate.sh)
+├── monitoring/         # Prometheus, Alertmanager, Grafana, Loki et Promtail (deploy.sh)
 ├── docs/               # Schéma d'architecture, guide d'installation, plan et rapport final (FR)
 ├── .github/workflows/  # Pipeline CI/CD (ci-cd.yml) et workflow de rollback (rollback.yml)
 ├── docker-compose.yml  # Stack de développement locale
@@ -44,15 +45,15 @@ shoe-store-devops/
 ## Conformité au cahier des charges
 
 - **CI-01** : Déclenchement automatique à chaque push ou Pull Request.
-- **CI-02** : Compilation et tests unitaires avec rapport de couverture (`pytest --cov`, seuil `>= 80%` — **94,81 %** atteints).
+- **CI-02** : Compilation et tests unitaires avec rapport de couverture (`pytest --cov`, seuil `>= 80%` — **95,54 %** atteints, plus les tests `vitest` du frontend).
 - **CI-03** : Analyse qualité du code (**Ruff**, **Bandit** et configuration **SonarQube** prête).
 - **CI-04** : Construction et publication des images Docker versionnées vers **GHCR**.
 - **CD-01** : Déploiement automatique en `staging` (*recette*), validation manuelle obligatoire pour `production`.
 - **CD-02** : Retour arrière (*rollback*) en moins de 5 minutes (`kubectl rollout undo` — **72 secondes mesurées**).
 - **IaC-01..05** : Provisionnement Terraform modulaire + configuration Ansible idempotente + état distant verrouillé (Azure Blob).
 - **Cloud** : Images Docker non-root, Kubernetes (Deployments, Services, Ingress, ConfigMaps, Secrets, HPA, sondes de santé), 3 environnements isolés.
-- **Monitoring** : Métriques Prometheus, logs centralisés Loki/Promtail, règles Alertmanager (**3 alertes testées**), KPIs (`99,5 %` disponibilité, `< 300 ms` temps de réponse, `< 5 min` délai de détection).
-- **Sécurité (DevSecOps)** : SAST, détection de secrets, scan Trivy bloquant en cas de faille `CRITICAL`, secrets hors du code, RBAC, NetworkPolicies, TLS prêt (`ClusterIssuer`).
+- **Monitoring** : Métriques Prometheus, logs centralisés Loki/Promtail, règles Alertmanager (**4 règles testées** automatiquement en CI avec `promtool`), KPIs (`99,5 %` disponibilité, `< 300 ms` temps de réponse, `< 5 min` délai de détection).
+- **Sécurité (DevSecOps)** : SAST, détection de secrets, scan Trivy bloquant en cas de faille `CRITICAL`, secrets générés hors du code, RBAC, NetworkPolicies, TLS automatique (cert-manager + Let's Encrypt).
 
 ## Liens en direct (Azure — `spaincentral`)
 

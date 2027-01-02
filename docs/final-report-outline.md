@@ -14,7 +14,7 @@ Ce plan sert de structure pour le rendu PDF et la soutenance. Le rapport complet
 4. **Git et pipeline CI/CD (35 % avec IaC)**
    - Stratégie de branches (`main`, `develop`, `feature/*`) et capture des branches protégées.
    - Capture des étapes du pipeline (`secret-detection → sast-and-quality → backend-test / frontend-build / iac-and-k8s-validate / trivy-deps → build-and-scan-images (GHCR) → deploy-staging / deploy-prod`).
-   - Rapport de couverture (`pytest --cov` : **98,34 %**) et configuration Quality Gate SonarQube.
+   - Rapport de couverture (`pytest --cov` : **95,54 %**) et configuration Quality Gate SonarQube.
    - Démonstration du rollback (`< 5 min` — **72 secondes mesurées**).
 5. **Infrastructure as Code (Terraform + Ansible)**
    - Modules Terraform réutilisables (`network`, `compute`, `storage`) et état distant verrouillé Azure Blob.
